@@ -34,7 +34,7 @@ import {
 import { api, type AuthUser, type ClinicBrief } from "../lib/api";
 import { SPACES, type Access } from "../lib/spaces";
 import { adminPathFor, navigate, type AdminSection } from "../lib/router";
-import { PulsoLogo } from "./PulsoLogo";
+import { AvaliaLogo } from "./AvaliaLogo";
 
 export interface AdminShellBadges {
   riskCount?: number;
@@ -306,11 +306,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                 setMobileOpen(false);
               }}
               title="AvalIA — Atendimento"
+              aria-label="AvalIA — Atendimento"
             >
               <span className="fx-brand-mark" aria-hidden="true">
-                <PulsoLogo size={18} />
+                <AvaliaLogo size={18} />
               </span>
-              {!mini && <span className="fx-brand-name">AvalIA</span>}
+              {!mini && <img className="fx-brand-wordmark" src="/avalia-wordmark.webp" alt="" draggable={false} />}
             </button>
             <button
               type="button"
@@ -466,7 +467,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           </button>
           <span className="px-mobile-title">
             <span className="fx-brand-mark" aria-hidden="true">
-              <PulsoLogo size={15} />
+              <AvaliaLogo size={15} />
             </span>
             {activeNav.label}
           </span>

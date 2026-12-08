@@ -1518,3 +1518,14 @@ button.kpi-card:hover {
 }
 .fin-notice.is-ok { background: var(--ok-suave); color: var(--ok); }
 .fin-notice.is-err { background: var(--erro-suave); color: var(--erro); }
+
+.fx-brand-wordmark {
+  display: block;
+  width: 106px;
+  max-width: 100%;
+  height: auto;
+}
+
+[data-theme="dark"] .fx-brand-wordmark {
+  content: url("/avalia-wordmark-dark.webp");
+}

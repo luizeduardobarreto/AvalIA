@@ -1,7 +1,7 @@
 {
-  "name": "pulso",
+  "name": "avalia",
   "version": "1.0.0",
-  "description": "Sua clínica sem cadeira vazia. Site de alta conversão, agendamento direto com sinal no Pix, CRM, prontuário, TV de recepção e radar de recuperação. Grátis e open source.",
+  "description": "Espaço de atendimento clínico com pacientes, prontuários e consultas.",
   "private": true,
   "type": "module",
   "license": "MIT",

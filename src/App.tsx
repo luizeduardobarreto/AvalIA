@@ -13,7 +13,7 @@ import { navigate, useRoute } from "./lib/router";
 import { SPACES, accessesOf, professionalIdOf, readSpace, saveSpace, sectionAllowed, type Access } from "./lib/spaces";
 import { AdminShell, type AdminShellBadges } from "./components/AdminShell";
 import { AuthGate } from "./components/AuthGate";
-import { PulsoLogo } from "./components/PulsoLogo";
+import { AvaliaLogo } from "./components/AvaliaLogo";
 import { ClinicalWorkspace } from "./pages/ClinicalWorkspace";
 import { ClinicalSettings } from "./pages/ClinicalSettings";
 const MeuPerfil = lazy(() => import("./pages/MeuPerfil").then((m) => ({ default: m.MeuPerfil })));
@@ -199,7 +199,7 @@ export const App: React.FC = () => {
       <div className="auth-stage">
         <div className="panel" style={{ width: "min(420px, 100%)", alignItems: "center" }}>
           <span className="pulso-brand-mark">
-            <PulsoLogo size={22} />
+            <AvaliaLogo size={22} />
           </span>
           <p className="panel-title">Abrindo o AvalIA...</p>
           <p className="panel-sub">Verificando sessão e contexto da clínica ativa.</p>

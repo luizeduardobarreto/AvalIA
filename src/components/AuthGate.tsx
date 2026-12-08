@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { api, ApiError, type AuthMeResponse } from "../lib/api";
 import { navigate } from "../lib/router";
-import { PulsoLogo } from "./PulsoLogo";
+import { AvaliaLogo } from "./AvaliaLogo";
 
 const MIN_PASSWORD_LENGTH = 10;
 
@@ -145,7 +145,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           <div className="auth-rail-top">
             <div className="auth-rail-brand">
               <span className="auth-rail-mark">
-                <PulsoLogo size={22} />
+                <AvaliaLogo size={22} />
               </span>
               <span>AvalIA</span>
             </div>
@@ -334,7 +334,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                     ? "Criando conta..."
                     : "Entrando..."
                   : needsSetup
-                    ? "Criar conta e abrir o Pulso"
+                    ? "Criar conta e abrir o AvalIA"
                     : "Entrar com e-mail e senha"}
               </span>
               <ArrowRight size={18} strokeWidth={2} />

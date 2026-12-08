@@ -241,15 +241,15 @@
 .kpi-strip-5 > .cstat .cstat-value strong { font-size: 24px; }
 .pc-seg .cstat-value strong { font-size: 30px; }
 
-/* Pulsinho (mascote) no lugar do ícone: sem caixa colorida em volta, só ele com uma sombra leve. */
-.fx-brand-mark:has(.pulso-mascote),
-.pulso-brand-mark:has(.pulso-mascote),
-.cl-pt-brand-dot:has(.pulso-mascote) {
+/* Símbolo AvalIA */
+.fx-brand-mark:has(.avalia-symbol),
+.pulso-brand-mark:has(.avalia-symbol),
+.cl-pt-brand-dot:has(.avalia-symbol) {
   background: transparent !important;
   box-shadow: none !important;
   overflow: visible;
 }
-.fx-brand-mark:has(.pulso-mascote)::after { display: none; }
-.pulso-mascote { display: block; flex: none; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(31, 86, 255, 0.28)); user-select: none; }
-.auth-rail-mark:has(.pulso-mascote) { width: 48px; height: 48px; border-radius: 15px; background: #fff; box-shadow: 0 8px 18px -8px rgba(5, 20, 70, 0.45); }
-.auth-rail-mark .pulso-mascote { width: 36px; height: 36px; filter: none; }
+.fx-brand-mark:has(.avalia-symbol)::after { display: none; }
+.avalia-symbol { display: block; flex: none; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(31, 86, 255, 0.28)); user-select: none; }
+.auth-rail-mark:has(.avalia-symbol) { width: 48px; height: 48px; border-radius: 15px; background: #fff; box-shadow: 0 8px 18px -8px rgba(5, 20, 70, 0.45); }
+.auth-rail-mark .avalia-symbol { width: 36px; height: 36px; filter: none; }

@@ -16,7 +16,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { PulsoLogo } from "../components/PulsoLogo";
+import { AvaliaLogo } from "../components/AvaliaLogo";
 import {
   api,
   formatCurrency,
@@ -246,7 +246,7 @@ export const ProposalPage: React.FC<ProposalPageProps> = ({ token }) => {
             onClick={() => navigate(`/c/${clinic.slug}`)}
           >
             <span className="cl-pt-brand-dot" aria-hidden="true">
-              <PulsoLogo size={20} />
+              <AvaliaLogo size={20} />
             </span>
             <span style={{ minWidth: 0 }}>
               <span className="cl-pt-brand-name" style={{ display: "block" }}>

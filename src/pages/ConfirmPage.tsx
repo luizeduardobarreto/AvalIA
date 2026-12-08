@@ -20,7 +20,7 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { PulsoLogo } from "../components/PulsoLogo";
+import { AvaliaLogo } from "../components/AvaliaLogo";
 import {
   api,
   ApiError,
@@ -485,7 +485,7 @@ export const ConfirmPage: React.FC<ConfirmPageProps> = ({ token }) => {
             onClick={() => navigate(`/c/${clinic.slug}`)}
           >
             <span className="cl-pt-brand-dot" aria-hidden="true">
-              <PulsoLogo size={20} />
+              <AvaliaLogo size={20} />
             </span>
             <span style={{ minWidth: 0 }}>
               <span className="cl-pt-brand-name" style={{ display: "block" }}>

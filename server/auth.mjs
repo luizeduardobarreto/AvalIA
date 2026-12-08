@@ -307,6 +307,7 @@ export function isAllowedByAccess(req) {
   // Conferir se o SUS aceita o procedimento (idade, sexo, CID, profissão) antes de faturar.
   if (path === "/sus/validate") return m === "POST" && clinical;
   // Meu perfil: cada pessoa vê e ajusta os próprios dados.
+  if (path === "/report-appearance") return clinical && (m === "GET" || m === "PUT");
   if (path === "/me/perfil") return m === "GET" || m === "PUT";
   // Minha foto: cada pessoa troca a própria (quem atende troca também a do site).
   if (path === "/midia/minha-foto") return m === "POST";

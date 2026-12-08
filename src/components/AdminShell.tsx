@@ -71,6 +71,7 @@ const ALL_NAV_ITEMS: NavDef[] = [
  { id: "pacientes", label: "Pacientes", shortDesc: "Cadastro e prontuário", group: "pacientes", icon: Contact },
  { id: "atendimentos", label: "Consultas", shortDesc: "Iniciar ou continuar um atendimento", group: "operacao", icon: Stethoscope },
  { id: "configuracoes", label: "Equipe e acessos", shortDesc: "Profissionais e permissões", group: "sistema", icon: Settings },
+ { id: "preferencias", label: "Configurações", shortDesc: "Aparência dos relatórios", group: "sistema", icon: Settings },
  { id: "perfil", label: "Meu perfil", shortDesc: "Dados profissionais", group: "sistema", icon: UserCog },
 ];
 

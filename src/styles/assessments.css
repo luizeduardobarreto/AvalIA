@@ -54,3 +54,18 @@
 .av-preview-actions .av-assessment-actions { margin-left:auto; }
 .av-preview-actions p { flex-basis:100%; margin:0; }
 @media (max-width:750px) { .av-report-editor-layout { grid-template-columns:minmax(0,1fr); } }
+
+.av-print-settings-layout { display:grid; grid-template-columns:minmax(300px,.9fr) minmax(365px,1.1fr); align-items:start; gap:20px; }
+.av-print-settings .av-print-settings-controls { display:grid; gap:16px; }
+.av-print-settings-controls section { display:grid; gap:12px; }
+.av-print-settings-controls h2,.av-print-settings-preview h2 { margin:0; }
+.av-settings-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.av-settings-asset { min-width:0; display:grid; gap:6px; }
+.av-settings-asset input { max-width:100%; }
+.av-settings-asset img { max-width:110px; max-height:75px; object-fit:contain; }
+.av-print-settings-preview { position:sticky; top:12px; min-width:0; }
+.av-print-settings-preview iframe { height: min(74vh,900px); }
+@media (max-width:1000px) {
+  .av-print-settings-layout { grid-template-columns:minmax(0,1fr); }
+  .av-print-settings-preview { position:static; }
+}

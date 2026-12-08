@@ -6,9 +6,9 @@ import {defaultReportAppearance,instruments,type ReportAppearance,type ReportRes
 import {ReportResultBlock,type ResultKind} from './ReportResults';
 import reportStyles from '../styles/assessment-document.css?inline';
 
-export function AssessmentReport({title,patient,signer,appearance=defaultReportAppearance,html,results,onClose,onSign,busy,autoPrint,actionError}: {
+export function AssessmentReport({title,patient,signer,appearance=defaultReportAppearance,html,results,onClose,onSign,busy,autoPrint,actionError,inline}: {
   title:string;patient:string;signer?:ReportSigner|null;appearance?:ReportAppearance;html:string;results:Record<string,ReportResult>;onClose:()=>void;
-  onSign?:(print:boolean)=>void;busy?:boolean;autoPrint?:boolean;actionError?:string;
+  onSign?:(print:boolean)=>void;busy?:boolean;autoPrint?:boolean;actionError?:string;inline?:boolean;
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
   const lastPrinted=useRef(false);
@@ -27,29 +27,35 @@ export function AssessmentReport({title,patient,signer,appearance=defaultReportA
       block.innerHTML=renderToStaticMarkup(<ReportResultBlock result={result} kind={kind}/>);
       element.replaceWith(block.content);
     }
-    const {header,footer,accent,alignment,showBrand,letterhead,signatureImage,top,bottom,left,right}=appearance;
-    const intro=renderToStaticMarkup(<header className={`av-document-header ${alignment==='center'?'av-document-centered':''}`}>
-      <div>{header && <strong className="av-document-custom-header">{header}</strong>}
+    const {header,footer,accent,alignment,showBrand,letterhead,signatureImage,top,bottom,left,right,
+      clinicLogo,watermark,watermarkOpacity=12,watermarkWidth=55,headerDetails,headerStyle='line',logoWidth=36,
+      footerAlignment='center',footerStyle='line',signatureAlignment='center',signatureWidth=58,signatureLine=true}=appearance;
+    const intro=renderToStaticMarkup(<header className={`av-document-header av-style-${headerStyle} ${alignment==='center'?'av-document-centered':''}`}>
+      <div>{clinicLogo && <img className="av-clinic-logo" src={clinicLogo} alt="Logotipo da clínica"/>}{header && <strong className="av-document-custom-header">{header}</strong>}{headerDetails && <small className="av-document-contact">{headerDetails}</small>}
         <h1>{title}</h1><p>Paciente: {patient}</p><small>Ambiente de testes</small></div>
       {showBrand && <div className="av-document-brand" role="img" aria-label="AvalIA">
         <img src="/avalia-symbol.webp" alt=""/><img src="/avalia-wordmark.webp" alt=""/>
       </div>}
     </header>);
-    const signature = signer ? renderToStaticMarkup(<section className="av-document-signer">
+    const signature = signer ? renderToStaticMarkup(<section className={`av-document-signer av-align-${signatureAlignment}${signatureLine?'':' av-no-line'}`}>
       {signatureImage && <img src={signatureImage} alt="Imagem da assinatura profissional"/>}
       <strong>{signer.name}</strong><span>{signer.registry}</span>
     </section>) : '';
-    const footerMarkup=footer ? renderToStaticMarkup(<footer className="av-document-footer">{footer}</footer>) : '';
-    const background=letterhead ? renderToStaticMarkup(<img className="av-letterhead" src={letterhead} alt=""/>) : '';
+    const footerMarkup=footer ? renderToStaticMarkup(<footer className={`av-document-footer av-align-${footerAlignment} av-style-${footerStyle}`}>{footer}</footer>) : '';
+    const background=renderToStaticMarkup(<>
+      {letterhead && <img className="av-letterhead" src={letterhead} alt=""/>}
+      {watermark && <img className="av-watermark" src={watermark} alt=""/>}
+    </>);
     const sections = [document.createElement('article')];
     for (const child of Array.from(body.childNodes)) {
       if (child instanceof HTMLElement && child.matches('hr[data-page-break]')) sections.push(document.createElement('article'));
       else sections.at(-1)!.append(child);
     }
     const sheets=sections.map((article,i)=>`<section class="av-document-sheet">${background}${i===0?intro:''}${article.outerHTML}${i===sections.length-1?signature+footerMarkup:''}</section>`).join('');
-    const layout=`:root {--paper-top:${top}mm;--paper-right:${right}mm;--paper-bottom:${bottom}mm;--paper-left:${left}mm;--paper-accent:${accent};}`;
+    const layout=`:root {--paper-top:${top}mm;--paper-right:${right}mm;--paper-bottom:${bottom}mm;--paper-left:${left}mm;--paper-accent:${accent};--logo-width:${logoWidth}mm;--signature-width:${signatureWidth}mm;--watermark-width:${watermarkWidth}%;--watermark-opacity:${watermarkOpacity/100};}
+      ${inline?'@media screen and (max-width:825px){main {zoom:.73}} @media screen and (max-width:620px){main {zoom:.53}} @media screen and (max-width:435px){main {zoom:.4}}':''}`;
     return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"><title>Relatório de avaliação</title><style>${reportStyles}${layout}</style><body>${background}<main>${sheets}</main></body></html>`;
-  },[title,patient,signer,appearance,html,results]);
+  },[title,patient,signer,appearance,html,results,inline]);
 
   useEffect(()=>{dialog.current?.showModal();},[]);
 
@@ -70,6 +76,11 @@ export function AssessmentReport({title,patient,signer,appearance=defaultReportA
       void print();
     }
   },[autoPrint,ready]);
+
+  if (inline) return <section className="panel av-report-preview">
+    <h2>Prévia A4</h2>
+    <iframe title="Prévia da aparência do relatório em A4" sandbox="allow-same-origin" srcDoc={srcDoc}/>
+  </section>;
 
   return <dialog ref={dialog} className="av-report-dialog" aria-label="Prévia para impressão"
     onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>

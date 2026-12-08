@@ -116,15 +116,20 @@ try {
  assert.equal((await call(assessmentItem,'PUT',finalized.data,H)).status,409);
  const appearance={header:'Clínica de teste',footer:'Contato de teste',accent:'#174e67',alignment:'center',
    showBrand:false,letterhead:image,signatureImage:image,top:24,bottom:18,left:15,right:20};
- const appearanceUrl=`${assessmentUrl}/appearance`;
+ const appearanceUrl='/api/admin/report-appearance';
+ assert.equal((await call(appearanceUrl,'GET',undefined,{Cookie:reception.cookie,'X-Clinic-Id':ctx.data.clinic.id})).status,403);
  assert.equal((await call(appearanceUrl,'PUT',{appearance:{...appearance,accent:'red; color:blue'}},H)).status,400);
  assert.equal((await call(appearanceUrl,'PUT',{appearance:{...appearance,signatureImage:'data:image/svg+xml;base64,AAAA'}},H)).status,400);
  assert.equal((await call(appearanceUrl,'PUT',{appearance},H)).status,200);
+ const withWatermark={...appearance,clinicLogo:image,watermark:image,watermarkOpacity:18,watermarkWidth:60,headerStyle:'band'};
+ assert.equal((await call(appearanceUrl,'PUT',{appearance:{...withWatermark,watermarkOpacity:200}},H)).status,400);
+ assert.deepEqual((await call(appearanceUrl,'PUT',{appearance:withWatermark},H)).data.appearance,withWatermark);
+ assert.deepEqual((await call(appearanceUrl,'GET',undefined,H)).data.appearance,withWatermark);
  const appearanceDraft=await call(assessmentUrl,'POST',{},H);
- assert.deepEqual(appearanceDraft.data.appearance,appearance);
+ assert.deepEqual(appearanceDraft.data.appearance,withWatermark);
  const appearanceDraftUrl=`${assessmentUrl}/${appearanceDraft.data.id}`;
  const signedLayout=await call(appearanceDraftUrl,'PUT',{...appearanceDraft.data,report:'<p>Relatório com timbrado</p>',
-   includeSigner:true,finalize:true,appearance:{...appearance,top:30}},H);
+   includeSigner:true,finalize:true,appearance:{...withWatermark,top:30}},H);
  assert.equal(signedLayout.status,200);
  assert.equal(signedLayout.data.appearance.top,30);
  assert.equal((await call(appearanceUrl,'PUT',{appearance:{...appearance,header:'Novo padrão'}},H)).status,200);

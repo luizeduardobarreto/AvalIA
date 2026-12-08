@@ -4,7 +4,6 @@ import {dassItems, defaultReportAppearance, scaredParentItems, instruments, type
 import {RichTextEditor} from './RichTextEditor';
 import {ReportResultsContext,ResultTable} from './ReportResults';
 import {AssessmentReport,resultLabel} from './AssessmentReport';
-import {ReportAppearanceFields} from './ReportAppearanceFields';
 import '../styles/assessments.css';
 
 function applicationResults(assessment:Assessment, own=false): Record<string,ReportResult> {
@@ -158,12 +157,13 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
     if (print) setAutoPrint(true);
     else {closePreview();setDraft(null);}
   }
-  async function saveAppearanceDefault() {
-    if (busy) return;
+  async function applyAppearanceDefault() {
+    if (!draft || busy) return;
     setBusy(true);setError('');
     try {
-      await api.admin.saveReportAppearance(patientId,draft?.appearance ?? defaultReportAppearance,clinicId);
-      setStatus('Aparência salva como padrão para novos relatórios.');
+      const {appearance}=await api.admin.getReportAppearance(clinicId);
+      edit({...draft,appearance:appearance ?? defaultReportAppearance});
+      setStatus('Padrão aplicado. Salve o rascunho para guardar a aparência.');
     } catch (error) {setError((error as Error).message);}
     finally {setBusy(false);}
   }
@@ -274,8 +274,7 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
               </aside>}
             />
           </ReportResultsContext.Provider>
-          <ReportAppearanceFields value={draft.appearance ?? defaultReportAppearance} disabled={locked}
-            onChange={appearance=>edit({...draft,appearance})} onSaveDefault={()=>void saveAppearanceDefault()}/>
+          <button type="button" className="btn btn-secondary" disabled={locked} onClick={()=>void applyAppearanceDefault()}>Aplicar padrão atual de impressão</button>
           <div>
             <label><input type="checkbox" checked={!!draft.signer} disabled={locked || (!signer && !draft.signer)}
               onChange={e=>edit({...draft,signer:e.target.checked ? signer : null})}/> Incluir assinatura profissional no relatório</label>

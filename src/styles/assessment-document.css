@@ -54,3 +54,29 @@ hr[data-page-break] { border: 0; border-top: 1px dashed #90abc2; margin: 2em 0; 
 }
 
 .av-document-signer img { max-width:58mm; max-height:24mm; margin:0 0 .35em; }
+
+.av-document-contact { white-space:pre-wrap; margin-bottom:.85em; }
+.av-clinic-logo { width:var(--logo-width); max-height:25mm; object-fit:contain; object-position:left; margin:0 0 .65em; }
+.av-document-centered .av-clinic-logo { margin-inline:auto; object-position:center; }
+.av-style-plain,.av-no-line { border:0; }
+.av-style-band { border:0; padding:.55em; background:color-mix(in srgb,var(--paper-accent) 10%,white); }
+.av-document-signer img { max-width:var(--signature-width); }
+.av-align-left { text-align:left; }
+.av-align-right { text-align:right; }
+.av-align-center { text-align:center; }
+.av-document-signer.av-align-left { margin-left:0; justify-items:start; padding-inline:0; }
+.av-document-signer.av-align-right { margin-right:0; justify-items:end; padding-inline:0; }
+.av-letterhead { z-index:-2; }
+.av-watermark {
+  display:block; width:var(--watermark-width); max-width:none; max-height:155mm;
+  object-fit:contain; margin:0; transform:translate(-50%,-50%); opacity:var(--watermark-opacity);
+  z-index:-1; pointer-events:none;
+}
+@media screen {
+  body > .av-watermark { display:none; }
+  .av-document-sheet > .av-watermark { position:absolute; left:50%; top:148.5mm; }
+}
+@media print {
+  .av-document-sheet > .av-watermark { display:none; }
+  body > .av-watermark { position:fixed; left:105mm; top:148.5mm; }
+}

@@ -15,9 +15,9 @@ export interface SpaceDef {
 
 export const SPACES: Record<Access, SpaceDef> = {
  recepcao: { id: "recepcao", label: "Recepção", hint: "Cadastro de pacientes", color: "menta", sections: ["pacientes", "perfil"], home: "pacientes" },
- enfermagem: { id: "enfermagem", label: "Enfermagem", hint: "Prontuário e atendimento", color: "sol", sections: ["pacientes", "atendimentos", "perfil"], home: "pacientes" },
- profissional: { id: "profissional", label: "Consultório", hint: "Consultas e prontuários", color: "azul", sections: ["pacientes", "atendimentos", "perfil"], home: "pacientes" },
- gestao: { id: "gestao", label: "Clínica", hint: "Atendimento e equipe", color: "coral", sections: ["pacientes", "atendimentos", "configuracoes", "perfil"], home: "pacientes" },
+ enfermagem: { id: "enfermagem", label: "Enfermagem", hint: "Prontuário e atendimento", color: "sol", sections: ["pacientes", "atendimentos", "preferencias", "perfil"], home: "pacientes" },
+ profissional: { id: "profissional", label: "Consultório", hint: "Consultas e prontuários", color: "azul", sections: ["pacientes", "atendimentos", "preferencias", "perfil"], home: "pacientes" },
+ gestao: { id: "gestao", label: "Clínica", hint: "Atendimento e equipe", color: "coral", sections: ["pacientes", "atendimentos", "configuracoes", "preferencias", "perfil"], home: "pacientes" },
 };
 
 const ORDER: Access[] = ["gestao", "profissional", "enfermagem", "recepcao"];

@@ -1997,8 +1997,9 @@ export const api = {
       request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(item.id)}/lifecycle`, {
         method:"POST", body:{action,revision:item.revision}, clinicId,
       }),
-    saveReportAppearance: (id:string, appearance:ReportAppearance, clinicId:string) =>
-      request<{appearance:ReportAppearance}>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/appearance`, {method:"PUT",body:{appearance},clinicId}),
+    getReportAppearance: (clinicId:string) => request<{appearance:ReportAppearance|null; signer:ReportSigner|null}>("/api/admin/report-appearance",{clinicId}),
+    saveReportAppearance: (appearance:ReportAppearance, clinicId:string) =>
+      request<{appearance:ReportAppearance}>("/api/admin/report-appearance", {method:"PUT",body:{appearance},clinicId}),
     saveAssessment: (id: string, assessment: Assessment, finalize: boolean, clinicId: string) => request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(assessment.id)}`, {
       method:"PUT", body:{title:assessment.title, applications:assessment.applications.map(({rows,rule,age,...application})=>application),
         report:assessment.report, appearance:assessment.appearance, includeSigner:!!assessment.signer, revision:assessment.revision, finalize}, clinicId,

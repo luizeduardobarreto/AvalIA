@@ -11,6 +11,10 @@ export type ReportAppearance = {
   header:string; footer:string; accent:string; alignment:'left'|'center';
   showBrand:boolean; letterhead:string; signatureImage:string;
   top:number; bottom:number; left:number; right:number;
+  clinicLogo?:string; watermark?:string; watermarkOpacity?:number; watermarkWidth?:number;
+  headerDetails?:string; headerStyle?:'line'|'band'|'plain'; logoWidth?:number;
+  footerAlignment?:'left'|'center'|'right'; footerStyle?:'line'|'band'|'plain';
+  signatureAlignment?:'left'|'center'|'right'; signatureWidth?:number; signatureLine?:boolean;
 };
 export const defaultReportAppearance:ReportAppearance = {
   header:'',footer:'',accent:'#0879ac',alignment:'left',showBrand:true,letterhead:'',signatureImage:'',

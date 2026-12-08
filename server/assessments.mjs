@@ -19,7 +19,36 @@ function reportAppearance(raw) {
         typeof value!=='string' || value.length>limit || (value && !image.test(value)))) {
     throw Error('Revise o texto, as margens e os arquivos da aparência do relatório.');
   }
-  return {header,footer,accent,alignment,showBrand,letterhead,signatureImage,top,bottom,left,right};
+  const appearance = {header,footer,accent,alignment,showBrand,letterhead,signatureImage,top,bottom,left,right};
+  for (const key of ['clinicLogo','watermark']) {
+    const value = raw[key];
+    if (value === undefined) continue;
+    if (typeof value!=='string' || value.length>670_050 || (value && !image.test(value))) throw Error('Use uma imagem PNG, JPG ou WebP válida.');
+    appearance[key] = value;
+  }
+  const choices = {
+    headerStyle:['line','band','plain'],footerStyle:['line','band','plain'],
+    footerAlignment:['left','center','right'],signatureAlignment:['left','center','right'],
+  };
+  for (const [key,values] of Object.entries(choices)) {
+    if (raw[key] === undefined) continue;
+    if (!values.includes(raw[key])) throw Error('Estilo do relatório inválido.');
+    appearance[key] = raw[key];
+  }
+  for (const [key,min,max] of [['watermarkOpacity',0,50],['watermarkWidth',25,85],['logoWidth',20,65],['signatureWidth',25,80]]) {
+    if (raw[key] === undefined) continue;
+    if (!Number.isInteger(raw[key]) || raw[key]<min || raw[key]>max) throw Error('Tamanho ou opacidade inválida.');
+    appearance[key] = raw[key];
+  }
+  if (raw.headerDetails !== undefined) {
+    if (typeof raw.headerDetails!=='string' || raw.headerDetails.length>400) throw Error('Limite de 400 caracteres para os dados do cabeçalho.');
+    appearance.headerDetails = raw.headerDetails;
+  }
+  if (raw.signatureLine !== undefined) {
+    if (typeof raw.signatureLine!=='boolean') throw Error('Opção de assinatura inválida.');
+    appearance.signatureLine = raw.signatureLine;
+  }
+  return appearance;
 }
 
 const rules = {scaredParent:'SCARED · Birmaher et al., versão para pais (University of Pittsburgh)',dass21:'DASS-21 · Vignola e Tucci 2014, tabela 2', family:'DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26', school:'DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26'};
@@ -136,14 +165,26 @@ export function installAssessments(router, db) {
     } else return res.status(409).json({error:'A ação não está disponível para o estado atual da avaliação.'});
     res.json(view(find.get(...key(req),row.id)));
   });
-  router.put(path+'/appearance',(req,res) => {
+  const defaultsFor = req => {
+    const row = db.prepare('SELECT appearance FROM assessment_report_defaults WHERE clinic_id=? AND user_id=?')
+      .get(req.clinic.id,req.user.id);
+    return row ? JSON.parse(row.appearance) : null;
+  };
+  router.get('/report-appearance',(req,res) => {
+    if (!hasClinicalAccess(req)) return res.status(403).json({error:'Acesso clínico necessário.'});
+    res.json({appearance:defaultsFor(req), signer:getSigner(req)});
+  });
+  const saveDefaults = (req,res) => {
+    if (!hasClinicalAccess(req)) return res.status(403).json({error:'Acesso clínico necessário.'});
     try {
       const appearance = reportAppearance(req.body?.appearance);
       db.prepare(`INSERT INTO assessment_report_defaults VALUES(?,?,?) ON CONFLICT(clinic_id,user_id)
         DO UPDATE SET appearance=excluded.appearance`).run(req.clinic.id,req.user.id,JSON.stringify(appearance));
       res.json({appearance});
     } catch (error) {return res.status(400).json({error:error.message});}
-  });
+  };
+  router.put('/report-appearance',saveDefaults);
+  router.put(path+'/appearance',saveDefaults);
   router.get(path+'/:assessmentId',(req,res) => {
     const row = visible(...key(req),req.params.assessmentId);
     return row ? res.json(view(row)) : res.status(404).json({error:'Avaliação não encontrada.'});
@@ -152,9 +193,8 @@ export function installAssessments(router, db) {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     let payload = {title:'Nova avaliação',applications:[],report:''};
-    const defaults = db.prepare('SELECT appearance FROM assessment_report_defaults WHERE clinic_id=? AND user_id=?')
-      .get(req.clinic.id,req.user.id);
-    if (defaults) payload.appearance = JSON.parse(defaults.appearance);
+    const defaults = defaultsFor(req);
+    if (defaults) payload.appearance = defaults;
     if (req.body?.copyFrom) {
       const original = visible(...key(req),String(req.body.copyFrom));
       if (!original?.finalized_at) return res.status(404).json({error:'Relatório finalizado não encontrado.'});

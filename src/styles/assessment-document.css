@@ -3,6 +3,11 @@
 body { margin: 0; background: #e7edf2; color: #172433; font: 11pt/1.55 system-ui,sans-serif; }
 main { max-width: 210mm; min-height: 297mm; padding: 18mm 17mm; margin: 20px auto; background: white; box-shadow: 0 6px 22px #213a5025; overflow-wrap: anywhere; }
 header { border-bottom: 2px solid #0879ac; margin-bottom: 1.6em; padding-bottom: .75em; }
+.av-document-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; break-inside: avoid; }
+.av-document-header > div:first-child { min-width: 0; }
+.av-document-brand { display: flex; flex: none; align-items: center; gap: 5px; }
+.av-document-brand img { width: 29px; height: auto; margin: 0; }
+.av-document-brand img + img { width: 77px; }
 header h1 { margin: 0 0 .4em; font-size: 21pt; }
 article h1,article h2,article h3 { break-after: avoid; }
 p { margin: 0 0 .7em; orphans: 3; widows: 3; }

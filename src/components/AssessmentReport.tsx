@@ -24,10 +24,16 @@ export function AssessmentReport({title,patient,html,results,onClose}: {
       block.innerHTML=renderToStaticMarkup(<ReportResultBlock result={result} kind={kind}/>);
       element.replaceWith(block.content);
     }
-    const intro=renderToStaticMarkup(<header><h1>{title}</h1><p>Paciente: {patient}</p><small>Ambiente de testes</small></header>);
+    const intro=renderToStaticMarkup(<header className="av-document-header">
+      <div><h1>{title}</h1><p>Paciente: {patient}</p><small>Ambiente de testes</small></div>
+      <div className="av-document-brand" role="img" aria-label="AvalIA">
+        <img src="/avalia-symbol.webp" alt=""/>
+        <img src="/avalia-wordmark.webp" alt=""/>
+      </div>
+    </header>);
     const main=document.createElement('article');
     main.append(body);
-    return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Relatório de avaliação</title><style>${reportStyles}</style><body><main>${intro}${main.outerHTML}</main></body></html>`;
+    return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"><title>Relatório de avaliação</title><style>${reportStyles}</style><body><main>${intro}${main.outerHTML}</main></body></html>`;
   },[title,patient,html,results]);
 
   async function print() {

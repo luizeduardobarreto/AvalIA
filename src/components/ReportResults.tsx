@@ -16,6 +16,7 @@ export function ReportResultBlock({result,kind}: {result?:ReportResult;kind:Resu
   return <section className="av-report-result">
     <strong>{instruments[result.instrument].label} · {result.informant}</strong>
     <small>{result.title} · {result.date.split('-').reverse().join('/')} · {result.rule}</small>
+    {result.instrument==='scaredParent' && <small>Instrumento de rastreio. O resultado requer interpretação clínica.</small>}
     {kind==='table' ? <ResultTable rows={result.rows}/> : <figure className="av-score-chart">
       <figcaption>Escore por subescala em relação ao máximo</figcaption>
       {result.rows.map(row=><div className="av-score-line" key={row.label}>

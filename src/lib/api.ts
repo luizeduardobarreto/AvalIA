@@ -1992,6 +1992,10 @@ export const api = {
     listAssessments: (id: string, clinicId: string) => request<{assessments: AssessmentSummary[]; patientName: string}>(`/api/admin/patients/${encodeURIComponent(id)}/assessments`, {clinicId}),
     createAssessment: (id: string, clinicId: string, copyFrom?:string) => request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments`, {method:"POST", body:{copyFrom}, clinicId}),
     getAssessment: (id: string, assessmentId: string, clinicId: string) => request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(assessmentId)}`, {clinicId}),
+    changeAssessmentState: (id: string, item: AssessmentSummary, action: "reopen" | "delete" | "restore", clinicId: string) =>
+      request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(item.id)}/lifecycle`, {
+        method:"POST", body:{action,revision:item.revision}, clinicId,
+      }),
     saveAssessment: (id: string, assessment: Assessment, finalize: boolean, clinicId: string) => request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(assessment.id)}`, {
       method:"PUT", body:{title:assessment.title, applications:assessment.applications.map(({rows,rule,age,...application})=>application),
         report:assessment.report, revision:assessment.revision, finalize}, clinicId,

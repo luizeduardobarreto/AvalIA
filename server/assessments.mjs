@@ -3,12 +3,12 @@ import { hasClinicalAccess } from './auth.mjs';
 import { scoreAssessmentApplication } from './assessment-scoring.mjs';
 
 const path = '/patients/:id/assessments';
-const sizes = {dass21:21, family:41, school:26};
+const sizes = {dass21:21, scaredParent:41, family:41, school:26};
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const resultKey = /^[0-9a-f-]{36}:[0-9a-f-]{36}:\d{1,10}$/i;
 const resultKinds = ['table','chart'];
 const image = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-const rules = {dass21:'DASS-21 · Vignola e Tucci 2014, tabela 2', family:'DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26', school:'DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26'};
+const rules = {scaredParent:'SCARED · Birmaher et al., versão para pais (University of Pittsburgh)',dass21:'DASS-21 · Vignola e Tucci 2014, tabela 2', family:'DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26', school:'DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26'};
 
 function ageAt(birth, date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(birth || '') || birth > date) return null;
@@ -27,7 +27,7 @@ function normalize(body, patient, resolveResult) {
       typeof app.informant !== 'string' || app.informant.length > 120 ||
       !['','F','M'].includes(app.normSex) || !Array.isArray(app.answers) ||
       app.answers.length !== sizes[app.instrument] ||
-      app.answers.some((n,i) => n !== null && (!Number.isInteger(n) || n < 0 || n > (app.instrument === 'family' && i >= 26 ? 1 : 3)))) throw Error('Aplicação inválida.');
+      app.answers.some((n,i) => n !== null && (!Number.isInteger(n) || n < 0 || n > (app.instrument === 'family' && i >= 26 ? 1 : app.instrument === 'scaredParent' ? 2 : 3)))) throw Error('Aplicação inválida.');
     ids.add(app.id);
     const {id,instrument,date,informant,normSex,answers} = app;
     const age = ageAt(patient.birth_date,date);
@@ -61,7 +61,14 @@ export function installAssessments(router, db) {
   db.exec(`CREATE TABLE IF NOT EXISTS clinical_assessments (
     id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL, patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL, revision INTEGER NOT NULL, payload TEXT NOT NULL, finalized_at TEXT, updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS clinical_assessment_final_versions (
+      assessment_id TEXT NOT NULL REFERENCES clinical_assessments(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL, payload TEXT NOT NULL, finalized_at TEXT NOT NULL,
+      PRIMARY KEY (assessment_id,revision));
     CREATE INDEX IF NOT EXISTS idx_clinical_assessments_patient ON clinical_assessments(clinic_id,patient_id,user_id,updated_at);`);
+  if (!db.prepare('PRAGMA table_info(clinical_assessments)').all().some(column=>column.name==='deleted_at')) {
+    db.exec('ALTER TABLE clinical_assessments ADD COLUMN deleted_at TEXT');
+  }
   router.use(path,(req,res,next) => {
     if (!hasClinicalAccess(req)) return res.status(403).json({error:'Acesso clínico necessário.'});
     const patient = db.prepare('SELECT id, name, birth_date FROM patients WHERE id=? AND clinic_id=?').get(req.params.id,req.clinic.id);
@@ -70,16 +77,43 @@ export function installAssessments(router, db) {
     next();
   });
   const key = req => [req.clinic.id,req.params.id,req.user.id];
-  const view = row => ({...JSON.parse(row.payload),id:row.id,revision:row.revision,finalizedAt:row.finalized_at,updatedAt:row.updated_at});
+  const view = row => ({...JSON.parse(row.payload),id:row.id,revision:row.revision,finalizedAt:row.finalized_at,deletedAt:row.deleted_at,updatedAt:row.updated_at});
   router.get(path,(req,res) => {
-    const rows = db.prepare(`SELECT id,revision,finalized_at AS finalizedAt,updated_at AS updatedAt,
+    const rows = db.prepare(`SELECT id,revision,finalized_at AS finalizedAt,deleted_at AS deletedAt,updated_at AS updatedAt,
       json_extract(payload,'$.title') AS title FROM clinical_assessments
       WHERE clinic_id=? AND patient_id=? AND user_id=? ORDER BY updated_at DESC`).all(...key(req));
     res.json({assessments:rows, patientName:res.locals.assessmentPatient.name});
   });
   const find = db.prepare('SELECT * FROM clinical_assessments WHERE clinic_id=? AND patient_id=? AND user_id=? AND id=?');
-  router.get(path+'/:assessmentId',(req,res) => {
+  const visible = (...args) => {
+    const row = find.get(...args);
+    return row?.deleted_at ? undefined : row;
+  };
+  router.post(path+'/:assessmentId/lifecycle',(req,res) => {
     const row = find.get(...key(req),req.params.assessmentId);
+    if (!row) return res.status(404).json({error:'Avaliação não encontrada.'});
+    if (row.revision !== req.body?.revision) return res.status(409).json({error:'A avaliação mudou. Atualize o histórico e tente novamente.'});
+    const {action} = req.body;
+    const now = new Date().toISOString();
+    if (action==='reopen' && row.finalized_at && !row.deleted_at) {
+      db.exec('SAVEPOINT reopen_assessment');
+      try {
+        db.prepare('INSERT INTO clinical_assessment_final_versions VALUES(?,?,?,?)')
+          .run(row.id,row.revision,row.payload,row.finalized_at);
+        db.prepare('UPDATE clinical_assessments SET finalized_at=NULL,revision=revision+1,updated_at=? WHERE id=?').run(now,row.id);
+        db.exec('RELEASE reopen_assessment');
+      } catch (error) {
+        db.exec('ROLLBACK TO reopen_assessment; RELEASE reopen_assessment');
+        throw error;
+      }
+    } else if ((action==='delete' && !row.deleted_at) || (action==='restore' && row.deleted_at)) {
+      db.prepare('UPDATE clinical_assessments SET deleted_at=?,revision=revision+1,updated_at=? WHERE id=?')
+        .run(action==='delete'?now:null,now,row.id);
+    } else return res.status(409).json({error:'A ação não está disponível para o estado atual da avaliação.'});
+    res.json(view(find.get(...key(req),row.id)));
+  });
+  router.get(path+'/:assessmentId',(req,res) => {
+    const row = visible(...key(req),req.params.assessmentId);
     return row ? res.json(view(row)) : res.status(404).json({error:'Avaliação não encontrada.'});
   });
   router.post(path,(req,res) => {
@@ -87,7 +121,7 @@ export function installAssessments(router, db) {
     const now = new Date().toISOString();
     let payload = {title:'Nova avaliação',applications:[],report:''};
     if (req.body?.copyFrom) {
-      const original = find.get(...key(req),String(req.body.copyFrom));
+      const original = visible(...key(req),String(req.body.copyFrom));
       if (!original?.finalized_at) return res.status(404).json({error:'Relatório finalizado não encontrado.'});
       payload = JSON.parse(original.payload);
       payload.title = `${payload.title.slice(0,144)} — cópia`;
@@ -98,12 +132,12 @@ export function installAssessments(router, db) {
         ]));
       }
     }
-    db.prepare('INSERT INTO clinical_assessments VALUES(?,?,?,?,1,?,NULL,?)')
+    db.prepare('INSERT INTO clinical_assessments (id,clinic_id,patient_id,user_id,revision,payload,finalized_at,updated_at) VALUES(?,?,?,?,1,?,NULL,?)')
       .run(id,...key(req),JSON.stringify(payload),now);
     res.status(201).json(view(find.get(...key(req),id)));
   });
   router.put(path+'/:assessmentId',(req,res) => {
-    const row = find.get(...key(req),req.params.assessmentId);
+    const row = visible(...key(req),req.params.assessmentId);
     if (!row) return res.status(404).json({error:'Avaliação não encontrada.'});
     if (row.finalized_at || row.revision !== req.body?.revision) return res.status(409).json({error:'A avaliação foi finalizada ou alterada em outra aba.'});
     let payload;
@@ -112,7 +146,7 @@ export function installAssessments(router, db) {
       payload = normalize(req.body,res.locals.assessmentPatient,(ref, applications) => {
         const [sourceId,applicationId,revision] = ref.split(':');
         if (sourceId !== row.id && previous.results?.[ref]) return previous.results[ref];
-        const source = sourceId === row.id ? row : find.get(...key(req),sourceId);
+        const source = sourceId === row.id ? row : visible(...key(req),sourceId);
         if (!source || (sourceId !== row.id && source.revision !== Number(revision))) {
           throw Error('A avaliação de origem foi alterada ou está indisponível. Remova o bloco e selecione o resultado novamente.');
         }

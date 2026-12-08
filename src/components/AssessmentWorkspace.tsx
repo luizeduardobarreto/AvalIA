@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {api} from '../lib/api';
-import {dassItems, instruments, type Application, type Assessment, type AssessmentSummary, type Instrument, type ReportResult} from '../lib/assessments';
+import {dassItems, scaredParentItems, instruments, type Application, type Assessment, type AssessmentSummary, type Instrument, type ReportResult} from '../lib/assessments';
 import {RichTextEditor} from './RichTextEditor';
 import {ReportResultsContext,ResultTable} from './ReportResults';
 import {AssessmentReport,resultLabel} from './AssessmentReport';
@@ -26,6 +26,8 @@ function ApplicationForm({application, locked, onChange, onRemove}: {
 }) {
   const {instrument, answers} = application;
   const dass = instrument === 'dass21';
+  const scared = instrument === 'scaredParent';
+  const barkley = instrument === 'family' || instrument === 'school';
   const [expanded,setExpanded] = useState(true);
   const update = (patch:Partial<Application>) => onChange({...application,...patch,rows:undefined,table:false,chart:false});
   return <section className="panel av-assessment-panel">
@@ -40,25 +42,26 @@ function ApplicationForm({application, locked, onChange, onRemove}: {
           onChange={e=>update({date:e.target.value})}/></label>
         <label className="field-label">Informante<input className="input" maxLength={120} value={application.informant}
           onChange={e=>update({informant:e.target.value})}/></label>
-        {!dass && <label className="field-label">Tabela normativa
+        {barkley && <label className="field-label">Tabela normativa
           <select className="input" value={application.normSex} onChange={e=>update({normSex:e.target.value})}>
             <option value="">Sem classificação normativa</option><option value="M">Meninos</option><option value="F">Meninas</option>
           </select>
         </label>}
       </fieldset>
       {dass ? <p>Última semana. 0: não se aplicou, 1: em algum grau, 2: em grau considerável, 3: muito ou na maioria do tempo.</p>
+        : scared ? <p>Considere os últimos 3 meses. 0: nunca ou raramente, 1: algumas vezes, 2: bastante ou frequentemente.</p>
         : <p>Transcreva as respostas do formulário de origem. Na escala de frequência: 0 a 3. No bloco de conduta da Família: Não ou Sim.</p>}
       <fieldset disabled={locked} className="av-assessment-items">
         {answers.map((answer,i) => {
           const binary = instrument === 'family' && i >= 26;
           return <label key={i} className="av-assessment-item">
-            <span>{dass ? `${i+1}. ${dassItems[i]}` : binary ? `Conduta · item ${i-25}` : `Sintomas · item ${i+1}`}</span>
+            <span>{dass ? `${i+1}. ${dassItems[i]}` : scared ? `${i+1}. ${scaredParentItems[i]}` : binary ? `Conduta · item ${i-25}` : `Sintomas · item ${i+1}`}</span>
             <select className="input" aria-label={binary ? `Conduta ${i-25}` : `Item ${i+1}`} value={answer ?? ''} onChange={e=>{
               const value = e.target.value;
               update({answers:answers.map((old,j)=>i===j ? value === '' ? null : Number(value) : old)});
             }}>
               <option value="">Em branco</option>
-              {(binary?[0,1]:[0,1,2,3]).map(option=><option key={option} value={option}>{binary ? option===1?'Sim':'Não' : option}</option>)}
+              {(binary?[0,1]:scared?[0,1,2]:[0,1,2,3]).map(option=><option key={option} value={option}>{binary ? option===1?'Sim':'Não' : option}</option>)}
             </select>
           </label>;
         })}
@@ -67,12 +70,14 @@ function ApplicationForm({application, locked, onChange, onRemove}: {
     {application.rows ? <>
       {application.age != null && !dass && <p>Idade na aplicação: {application.age} anos</p>}
       <ResultTable rows={application.rows}/>
+      {scared && <p className="page-sub">Resultado de rastreio. Requer interpretação clínica.</p>}
     </> : <p className="page-sub">Salve para calcular e revisar os resultados.</p>}
   </section>;
 }
 
 export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:string;clinicId:string;onClose:()=>void}) {
   const [list,setList] = useState<AssessmentSummary[]>([]);
+  const [showDeleted,setShowDeleted] = useState(false);
   const [draft,setDraft] = useState<Assessment|null>(null);
   const [name,setName] = useState('');
   const [busy,setBusy] = useState(true);
@@ -105,6 +110,28 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
       setDirty(false);
     } catch (error) {setError((error as Error).message);}
     finally {setBusy(false);}
+  }
+  async function changeState(item:AssessmentSummary, action:'reopen'|'delete'|'restore') {
+    if (busy) return;
+    if (action==='reopen' && !window.confirm('Reabrir como rascunho? A versão finalizada anterior será preservada.')) return;
+    if (action==='delete' && !window.confirm('Mover esta avaliação para a lixeira? Você poderá restaurá-la no histórico.')) return;
+    setBusy(true);setError('');setStatus('');
+    try {
+      const updated=await api.admin.changeAssessmentState(patientId,item,action,clinicId);
+      setList(existing=>[updated,...existing.filter(row=>row.id!==updated.id)]);
+      if (action==='reopen') {
+        setDraft(migrateReport(updated));setTab('analysis');setPreview(false);setExternal({});setSource('');setChosen('');setDirty(false);
+      }
+      setStatus(action==='reopen'?'Avaliação reaberta.':action==='delete'?'Avaliação movida para a lixeira.':'Avaliação restaurada.');
+    } catch (error) {
+      setError((error as Error).message);
+      const refreshed=await api.admin.listAssessments(patientId,clinicId).catch(()=>null);
+      if (refreshed) setList(refreshed.assessments);
+    } finally {setBusy(false);}
+  }
+  function backToHistory() {
+    if (dirty && !window.confirm('Voltar ao histórico sem salvar as alterações?')) return;
+    setDraft(null);setDirty(false);setPreview(false);setError('');setStatus('');
   }
   async function save(finalize:boolean) {
     if (!draft || busy) return;
@@ -148,6 +175,7 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
   const results = {...external,...savedExternal,...own};
   const options = Object.entries(source ? external : own).filter(([ref])=>!source || ref.startsWith(source+':'));
   const currentChoice = options.some(([ref])=>ref===chosen) ? chosen : options[0]?.[0] ?? '';
+  const history = list.filter(item=>!!item.deletedAt===showDeleted);
   return <div className="av-workspace av-assessment">
     <header className="page-head"><div><h1 className="page-title">Avaliações</h1><p className="page-sub">{name} · Ambiente de testes</p></div>
       <button className="btn btn-secondary" disabled={busy} onClick={()=>{if (!dirty || window.confirm('Sair sem salvar as alterações?')) onClose();}}>Voltar ao prontuário</button>
@@ -155,12 +183,27 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
     {error && <p className="auth-error" role="alert">{error}</p>}
     {status && <p className="page-sub" role="status">{status}</p>}
     {!draft ? <section className="panel av-assessment-panel">
-      <button className="btn btn-primary" disabled={busy} onClick={()=>void open()}>Nova avaliação</button>
+      <div className="av-assessment-actions">
+        <h2>{showDeleted?'Lixeira':'Histórico de avaliações'}</h2>
+        {!showDeleted && <button className="btn btn-primary" disabled={busy} onClick={()=>void open()}>Nova avaliação</button>}
+        <button className="btn btn-secondary" disabled={busy} onClick={()=>setShowDeleted(!showDeleted)}>{showDeleted?'Voltar ao histórico':'Ver lixeira'}</button>
+      </div>
       {busy && <p role="status">Carregando avaliações…</p>}
-      {list.map(item=><button key={item.id} className="btn btn-secondary" disabled={busy} onClick={()=>void open(item.id)}>
-        {item.title} · {item.finalizedAt?'Finalizada':'Rascunho'} · {new Date(item.updatedAt).toLocaleDateString('pt-BR')}
-      </button>)}
+      {!busy && !history.length && <p className="page-sub">{showDeleted?'A lixeira está vazia.':'Nenhuma avaliação registrada.'}</p>}
+      {history.map(item=><article key={item.id} className="av-assessment-history-row">
+        <div><strong>{item.title}</strong><p className="page-sub">
+          {item.finalizedAt?'Finalizada':'Rascunho'} · {new Date(item.updatedAt).toLocaleDateString('pt-BR')}
+        </p></div>
+        <div className="av-assessment-actions">
+          {showDeleted ? <button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>void changeState(item,'restore')}>Restaurar</button> : <>
+            <button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>void open(item.id)}>{item.finalizedAt?'Visualizar':'Editar'}</button>
+            {item.finalizedAt && <button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>void changeState(item,'reopen')}>Reabrir para editar</button>}
+            <button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>void changeState(item,'delete')}>Excluir</button>
+          </>}
+        </div>
+      </article>)}
     </section> : <>
+      <button className="btn btn-secondary" disabled={busy} onClick={backToHistory}>Voltar ao histórico</button>
       <nav className="av-assessment-actions" aria-label="Etapas da avaliação">
         <button className={`btn ${tab==='analysis'?'btn-primary':'btn-secondary'}`} onClick={()=>{setTab('analysis');setPreview(false);}}>1. Análise</button>
         <button className={`btn ${tab==='report'?'btn-primary':'btn-secondary'}`} onClick={()=>setTab('report')}>2. Montar relatório</button>
@@ -192,7 +235,7 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
               toolbar={editor=><div className="av-report-insert">
                 <label>Avaliação <select className="input" value={source} disabled={busy} onChange={e=>void loadSource(e.target.value)}>
                   <option value="">Avaliação atual</option>
-                  {list.filter(item=>item.id!==draft.id).map(item=><option key={item.id} value={item.id}>{item.title} · {new Date(item.updatedAt).toLocaleDateString('pt-BR')}</option>)}
+                  {list.filter(item=>item.id!==draft.id && !item.deletedAt).map(item=><option key={item.id} value={item.id}>{item.title} · {new Date(item.updatedAt).toLocaleDateString('pt-BR')}</option>)}
                 </select></label>
                 <label>Resultado <select className="input" value={currentChoice} disabled={!options.length || locked} onChange={e=>setChosen(e.target.value)}>
                   {!options.length && <option value="">Sem resultados salvos</option>}

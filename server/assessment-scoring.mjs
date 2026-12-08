@@ -3,6 +3,14 @@ const dassGroups = [
   ['Ansiedade', [2,4,7,9,15,19,20], [7,9,14,19]],
   ['Estresse', [1,6,8,11,12,14,18], [14,18,25,33]],
 ];
+// SCARED Parent Version (Birmaher et al.), ficha da University of Pittsburgh.
+const scaredParentGroups = [
+  ['Pânico / sintomas somáticos', [1,6,9,12,15,18,19,22,24,27,30,34,38], 7],
+  ['Ansiedade generalizada', [5,7,14,21,23,28,33,35,37], 9],
+  ['Ansiedade de separação', [4,8,13,16,20,25,29,31], 5],
+  ['Ansiedade social', [3,10,26,32,39,40,41], 8],
+  ['Evitação escolar', [2,11,17,36], 3],
+];
 const levels = ['Normal','Leve','Moderada','Severa','Extremamente severa'];
 // Barkley & Murphy, 3ª ed., Artmed, 2008, pp. 25–26.
 const norms = {
@@ -21,6 +29,12 @@ export function scoreAssessmentApplication({instrument, answers, age, normSex}) 
   if (instrument === 'dass21') {
     return dassGroups.map(([label, items, bounds]) =>
       row(label, items, 42, values => 2 * sum(values), score => levels[bounds.filter(bound => score > bound).length]));
+  }
+  if (instrument === 'scaredParent') {
+    const groups = [...scaredParentGroups, ['Total', indexes(41), 25]];
+    return groups.map(([label, items, cutoff]) =>
+      row(label, items, items.length * 2, sum,
+        score => score >= cutoff ? 'Atinge o limiar de rastreio' : 'Abaixo do limiar de rastreio'));
   }
   const band = age >= 5 && age <= 13 ? Math.floor((age - 5) / 3) : -1;
   const table = age !== null && band >= 0 && normSex ? norms[instrument][band] : null;

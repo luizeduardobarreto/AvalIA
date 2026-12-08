@@ -118,6 +118,57 @@ try {
  assert.equal(editableCopy.data.finalizedAt,null);
  assert.deepEqual(editableCopy.data.results,finalizedComposition.data.results);
  assert.equal(editableCopy.data.report,finalizedComposition.data.report);
+ const expectedScaredGroup = [
+   0,4,3,2,1,0,1,2,0,3,4,0,2,1,0,2,4,0,0,2,1,0,1,0,2,3,0,1,2,0,2,3,1,0,1,4,1,0,3,3,3,
+ ];
+ for (const [index,group] of expectedScaredGroup.entries()) {
+   const one=Array(41).fill(0);
+   one[index]=2;
+   assert.deepEqual(scoreAssessmentApplication({instrument:'scaredParent',answers:one}).map(row=>row.score),
+     Array.from({length:6},(_,i)=>i===group || i===5 ? 2 : 0));
+ }
+ for (const [group,cutoff] of [7,9,5,8,3,25].entries()) {
+   for (const delta of [-1,0,1]) {
+     let points=cutoff+delta;
+     const scores=expectedScaredGroup.map(itemGroup=>{
+       if (group!==5 && group!==itemGroup) return 0;
+       const value=Math.min(2,points); points-=value; return value;
+     });
+     const row=scoreAssessmentApplication({instrument:'scaredParent',answers:scores})[group];
+     assert.equal(row.score,cutoff+delta);
+     assert.equal(row.classification,delta<0?'Abaixo do limiar de rastreio':'Atinge o limiar de rastreio');
+   }
+ }
+ const lifecycle=async (item,action,headers=H)=>call(`${assessmentUrl}/${item.id}/lifecycle`,'POST',{action,revision:item.revision},headers);
+ const reopened=await lifecycle(finalized.data,'reopen');
+ assert.equal(reopened.status,200);
+ assert.equal(reopened.data.finalizedAt,null);
+ assert.equal(reopened.data.id,finalized.data.id);
+ const past=db.prepare('SELECT payload FROM clinical_assessment_final_versions WHERE assessment_id=? AND revision=?').get(finalized.data.id,finalized.data.revision);
+ assert.equal(JSON.parse(past.payload).report,finalized.data.report);
+ assert.equal((await lifecycle(finalized.data,'delete')).status,409);
+ const scared={...application,id:crypto.randomUUID(),instrument:'scaredParent',informant:'Responsável',answers:Array(41).fill(2)};
+ const invalidScared={...scared,answers:[3,...scared.answers.slice(1)]};
+ assert.equal((await call(assessmentItem,'PUT',{...reopened.data,applications:[invalidScared]},H)).status,400);
+ const pendingScared={...scared,answers:[null,...scared.answers.slice(1)]};
+ assert.equal((await call(assessmentItem,'PUT',{...reopened.data,applications:[pendingScared],finalize:true},H)).status,400);
+ const updated=await call(assessmentItem,'PUT',{...reopened.data,applications:[scared],finalize:true},H);
+ assert.equal(updated.status,200);
+ assert.deepEqual(updated.data.applications[0].rows.map(row=>row.score),[26,18,16,14,8,82]);
+ assert.equal((await lifecycle(updated.data,'delete',{...H,'X-Clinic-Id':other.id})).status,404);
+ const deleted=await lifecycle(updated.data,'delete');
+ assert.ok(deleted.data.deletedAt);
+ assert.equal((await call(assessmentItem,'GET',undefined,H)).status,404);
+ assert.equal((await call(assessmentItem,'PUT',deleted.data,H)).status,404);
+ const history=await call(assessmentUrl,'GET',undefined,H);
+ assert.ok(history.data.assessments.find(item=>item.id===updated.data.id).deletedAt);
+ const composedAfterDeletion=await call(compositionUrl,'GET',undefined,H);
+ assert.deepEqual(composedAfterDeletion.data.results,finalizedComposition.data.results);
+ const recoveredAssessment=await lifecycle(deleted.data,'restore');
+ assert.equal(recoveredAssessment.data.deletedAt,null);
+ assert.equal(recoveredAssessment.data.finalizedAt,updated.data.finalizedAt);
+ assert.deepEqual(recoveredAssessment.data.applications,updated.data.applications);
+ console.log('PASS: SCARED com 41 itens, limites, lacunas e pontuação máxima; reabertura, versão anterior, lixeira, restauração e isolamento.');
  console.log('PASS: relatório com blocos intercalados, origem verificada, escore fornecido pelo servidor, quebra de página e cópia editável.');
  console.log('PASS: 66 escores DASS-21, 21 mapeamentos de itens, 24 cortes Barkley, rascunho, imagem, seleção e relatório imutável.');
  console.log('PASS: cadastro, recuperação de rascunho, sanitização, conflito entre abas, autenticação, acesso clínico, isolamento entre clínicas, registro definitivo e repetição sem duplicidade.');

@@ -1,14 +1,15 @@
-export type Instrument = 'dass21' | 'family' | 'school';
+export type Instrument = 'dass21' | 'scaredParent' | 'family' | 'school';
 export type ScoreRow = {label:string; score:number|null; max:number; classification:string};
 export type Application = {
   id:string; instrument:Instrument; date:string; informant:string; normSex:string;
   answers:(number|null)[]; age?:number|null; rows?:ScoreRow[]; rule?:string;
   table:boolean; chart:boolean;
 };
-export type AssessmentSummary = {id:string; title:string; revision:number; finalizedAt:string|null; updatedAt:string};
+export type AssessmentSummary = {id:string; title:string; revision:number; finalizedAt:string|null; deletedAt?:string|null; updatedAt:string};
 export type ReportResult = Pick<Application, 'instrument' | 'informant' | 'date' | 'rule'> & {title:string; rows:ScoreRow[]};
 export type Assessment = AssessmentSummary & { applications:Application[]; report:string; results?:Record<string,ReportResult> };
 export const instruments = {
+  scaredParent:{label:'SCARED · Pais / cuidadores',size:41},
   dass21:{label:'DASS-21',size:21},
   family:{label:'Barkley · Família',size:41},
   school:{label:'Barkley · Escola',size:26},
@@ -36,4 +37,48 @@ export const dassItems = [
   "Sabia que meu coração estava alterado mesmo não tendo feito nenhum esforço físico (ex. aumento da frequência cardíaca, disritmia cardíaca)",
   "Senti medo sem motivo",
   "Senti que a vida não tinha sentido"
+];
+
+export const scaredParentItems = [
+  "Quando meu/minha filho(a) fica com medo, ele/ela tem dificuldades para respirar.",
+  "Meu/minha filho(a) sente dor de cabeça quando está na escola.",
+  "Meu/minha filho(a) não gosta de estar com pessoas que não conhece bem.",
+  "Meu/minha filho(a) fica com medo quando dorme fora de casa.",
+  "Meu/minha filho(a) se preocupa se as outras pessoas gostam dele/dela.",
+  "Quando meu/minha filho(a) fica com medo, ele/ela se sente como se fosse desmaiar",
+  "Meu/minha filho(a) é nervoso(a).",
+  "Meu/minha filho(a) me segue aonde quer que eu vá.",
+  "As pessoas me dizem que meu/minha filho(a) parece nervoso(a).",
+  "Meu/minha filho(a) fica nervoso(a) com pessoas que ele não conhece bem.",
+  "Meu/minha filho(a) tem dor de barriga na escola.",
+  "Quando meu/minha filho(a) fica com medo, ele acha que vai enlouquecer.",
+  "Meu/minha filho(a) tem medo de dormir sozinho(a).",
+  "Meu/minha filho(a) se preocupa em ser tão bom quanto as outras crianças.",
+  "Quando meu/minha filho(a) fica com medo, ele/ela tem a impressão de que as coisas não são reais.",
+  "Meu/minha filho(a) tem pesadelos com coisas ruins acontecendo com os seus pais.",
+  "Meu/minha filho(a) fica preocupado quando tem que ir à escola.",
+  "Quando meu/minha filho(a) fica com medo, o seu coração bate rápido.",
+  "Quando meu/minha filho(a) fica nervoso, ele treme de medo.",
+  "Meu/minha filho(a) tem pesadelos com alguma coisa ruim acontecendo com ele.",
+  "Meu/minha filho(a) fica preocupado se as coisas vão dar certo para ele/ela.",
+  "Quando meu meu/minha filho(a) fica com medo, ele sua muito.",
+  "Meu/minha filho(a) é muito preocupado(a).",
+  "Meu/minha filho(a) fica com muito medo(a) sem nenhum motivo.",
+  "Meu/minha filho(a) tem medo de ficar sozinho(a)em casa.",
+  "Meu/minha filho(a) tem dificuldade para falar com pessoas que não conhece bem.",
+  "Quando meu/minha filho(a) fica com medo, ele se sente sufocado(a).",
+  "As pessoas me dizem que meu/minha filho(a) se preocupa demais.",
+  "Meu/minha filho(a) não gosta de ficar longe de sua família.",
+  "Meu/minha filho(a) tem medo de ter ataques de ansiedade (ou ataques de pânico).",
+  "Meu/minha filho(a) tem medo de que alguma coisa ruim possa aconteça comigo ou com o pai / a mãe dele/dela.",
+  "Meu/minha filho(a) fica com vergonha na frente de pessoas que não conhece bem.",
+  "Meu/minha filho(a) se preocupa muito com o que vai acontecer no futuro.",
+  "Quando meu/minha filho(a) fica com medo, ele tem vontade de vomitar.",
+  "Meu/minha filho(a) se preocupa muito em fazer as coisas bem feitas.",
+  "Meu/minha filho(a) tem medo de ir à escola.",
+  "Meu/minha filho(a) se preocupa com as coisas que já aconteceram.",
+  "Quando meu/minha filho(a) fica com medo, ele se sente tonto(a).",
+  "Meu/minha filho(a) fica nervoso(a) quando está com outras crianças ou adultos e tem que fazer algo enquanto eles lhe olham (por exemplo, ler em voz alta, falar, jogar um jogo ou praticar um esporte).",
+  "Meu/minha filho(a) fica nervoso(a) quando vai a festas, bailes ou qualquer lugar onde estejam pessoas que ele não conhece bem.",
+  "Meu/minha filho(a) é tímido(a)."
 ];

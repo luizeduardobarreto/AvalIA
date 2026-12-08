@@ -2,12 +2,12 @@
 import {useMemo,useRef,useState} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import DOMPurify from 'dompurify';
-import {instruments,type ReportResult} from '../lib/assessments';
+import {instruments,type ReportResult,type ReportSigner} from '../lib/assessments';
 import {ReportResultBlock,type ResultKind} from './ReportResults';
 import reportStyles from '../styles/assessment-document.css?inline';
 
-export function AssessmentReport({title,patient,html,results,onClose}: {
-  title:string;patient:string;html:string;results:Record<string,ReportResult>;onClose:()=>void;
+export function AssessmentReport({title,patient,signer,html,results,onClose}: {
+  title:string;patient:string;signer?:ReportSigner|null;html:string;results:Record<string,ReportResult>;onClose:()=>void;
 }) {
   const frame=useRef<HTMLIFrameElement>(null);
   const [ready,setReady]=useState(false);
@@ -33,8 +33,11 @@ export function AssessmentReport({title,patient,html,results,onClose}: {
     </header>);
     const main=document.createElement('article');
     main.append(body);
-    return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"><title>Relatório de avaliação</title><style>${reportStyles}</style><body><main>${intro}${main.outerHTML}</main></body></html>`;
-  },[title,patient,html,results]);
+    const signature = signer ? renderToStaticMarkup(<footer className="av-document-signer">
+      <strong>{signer.name}</strong><span>{signer.registry}</span>
+    </footer>) : '';
+    return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"><title>Relatório de avaliação</title><style>${reportStyles}</style><body><main>${intro}${main.outerHTML}${signature}</main></body></html>`;
+  },[title,patient,signer,html,results]);
 
   async function print() {
     const document=frame.current?.contentDocument;

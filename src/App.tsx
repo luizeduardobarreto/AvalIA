@@ -235,6 +235,7 @@ export const App: React.FC = () => {
     <AdminShell
       section={route.section}
       user={adminCtx?.user || auth.user}
+      professionalName={adminCtx?.professionals.find(prof=>prof.id===adminCtx.professionalId)?.name}
       clinic={adminCtx?.clinic || auth.clinics?.[0] || null}
       clinics={adminCtx?.clinics || auth.clinics || []}
       space={space}

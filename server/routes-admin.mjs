@@ -706,6 +706,7 @@ export function createAdminRouter(db) {
 
     return res.json({
       user: req.user,
+      professionalId: req.professionalId,
       clinic: formatClinicBrief(clinic),
       clinics,
       professionals,

@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {api} from '../lib/api';
-import {dassItems, scaredParentItems, instruments, type Application, type Assessment, type AssessmentSummary, type Instrument, type ReportResult} from '../lib/assessments';
+import {dassItems, scaredParentItems, instruments, type Application, type Assessment, type AssessmentSummary, type Instrument, type ReportResult, type ReportSigner} from '../lib/assessments';
 import {RichTextEditor} from './RichTextEditor';
 import {ReportResultsContext,ResultTable} from './ReportResults';
 import {AssessmentReport,resultLabel} from './AssessmentReport';
@@ -80,6 +80,7 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
   const [showDeleted,setShowDeleted] = useState(false);
   const [draft,setDraft] = useState<Assessment|null>(null);
   const [name,setName] = useState('');
+  const [signer,setSigner] = useState<ReportSigner|null>(null);
   const [busy,setBusy] = useState(true);
   const [dirty,setDirty] = useState(false);
   const [error,setError] = useState('');
@@ -94,7 +95,7 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
   useEffect(()=>{
     let active = true;
     api.admin.listAssessments(patientId,clinicId).then(result=>{
-      if (active) {setList(result.assessments);setName(result.patientName);}
+      if (active) {setList(result.assessments);setName(result.patientName);setSigner(result.signer);}
     }).catch(error=>{if (active) setError(error.message);}).finally(()=>{if (active) setBusy(false);});
     return ()=>{active=false;};
   },[patientId,clinicId]);
@@ -250,6 +251,12 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
               </div>}
             />
           </ReportResultsContext.Provider>
+          <div>
+            <label><input type="checkbox" checked={!!draft.signer} disabled={locked || (!signer && !draft.signer)}
+              onChange={e=>edit({...draft,signer:e.target.checked ? signer : null})}/> Incluir assinatura profissional no relatório</label>
+            {draft.signer ? <p className="page-sub">{draft.signer.name} · {draft.signer.registry}</p>
+              : !signer && <p className="page-sub">Vincule um profissional à conta e informe o registro no conselho em Meu perfil.</p>}
+          </div>
         </section>}
         <footer className="av-assessment-actions">
           {!draft.finalizedAt && <>
@@ -259,7 +266,7 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
           {draft.finalizedAt && <button className="btn btn-secondary" disabled={busy} onClick={()=>void editableCopy()}>Criar cópia editável</button>}
           {!preview && <button className="btn btn-secondary" onClick={()=>setPreview(true)}>Prévia A4</button>}
         </footer>
-        {preview && <AssessmentReport title={draft.title} patient={name} html={draft.report} results={results} onClose={()=>setPreview(false)}/>}
+        {preview && <AssessmentReport title={draft.title} patient={name} signer={draft.signer} html={draft.report} results={results} onClose={()=>setPreview(false)}/>}
       </>}
     </>}
   </div>;

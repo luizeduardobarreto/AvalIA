@@ -7,7 +7,8 @@ export type Application = {
 };
 export type AssessmentSummary = {id:string; title:string; revision:number; finalizedAt:string|null; deletedAt?:string|null; updatedAt:string};
 export type ReportResult = Pick<Application, 'instrument' | 'informant' | 'date' | 'rule'> & {title:string; rows:ScoreRow[]};
-export type Assessment = AssessmentSummary & { applications:Application[]; report:string; results?:Record<string,ReportResult> };
+export type ReportSigner = {name:string; registry:string};
+export type Assessment = AssessmentSummary & { applications:Application[]; report:string; signer?:ReportSigner|null; results?:Record<string,ReportResult> };
 export const instruments = {
   scaredParent:{label:'SCARED · Pais / cuidadores',size:41},
   dass21:{label:'DASS-21',size:21},

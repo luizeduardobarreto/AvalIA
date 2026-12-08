@@ -45,6 +45,7 @@ interface AdminShellProps {
   section: AdminSection;
   user: AuthUser;
   clinic: ClinicBrief | null;
+  professionalName?: string;
   clinics: ClinicBrief[];
   theme: "light" | "dark";
   badges?: AdminShellBadges;
@@ -98,6 +99,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   section,
   user,
   clinic,
+  professionalName,
   clinics,
   theme,
   badges,
@@ -326,12 +328,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
           <label className="px-clinic" title={clinic?.name}>
             <span className={`px-clinic-avatar${clinic?.logoUrl ? " has-logo" : ""}`} aria-hidden="true">
-              {clinic?.logoUrl ? <img src={clinic.logoUrl} alt="" /> : getInitials(clinic?.name || user.name)}
+              {clinic?.logoUrl ? <img src={clinic.logoUrl} alt="" /> : getInitials(professionalName || clinic?.name || user.name)}
             </span>
             {!mini && (
               <span className="px-clinic-meta">
-                <span className="px-clinic-name">{clinic?.name || "Clínica"}</span>
-                <span className="px-clinic-sub">{clinic?.specialty || user.email}</span>
+                <span className="px-clinic-name">{professionalName || clinic?.name || "Clínica"}</span>
+                <span className="px-clinic-sub">{professionalName ? clinic?.name : (clinic?.specialty || user.email)}</span>
               </span>
             )}
             {!mini && clinics.length > 1 && <ChevronDown size={15} className="px-clinic-chev" aria-hidden="true" />}

@@ -77,12 +77,19 @@ export function installAssessments(router, db) {
     next();
   });
   const key = req => [req.clinic.id,req.params.id,req.user.id];
+  const getSigner = req => {
+    if (!req.professionalId || req.verComo) return null;
+    const row = db.prepare('SELECT name, registry FROM professionals WHERE id=? AND clinic_id=? AND active=1')
+      .get(req.professionalId,req.clinic.id);
+    const name = row?.name?.trim(), registry = row?.registry?.trim();
+    return name && registry ? {name,registry} : null;
+  };
   const view = row => ({...JSON.parse(row.payload),id:row.id,revision:row.revision,finalizedAt:row.finalized_at,deletedAt:row.deleted_at,updatedAt:row.updated_at});
   router.get(path,(req,res) => {
     const rows = db.prepare(`SELECT id,revision,finalized_at AS finalizedAt,deleted_at AS deletedAt,updated_at AS updatedAt,
       json_extract(payload,'$.title') AS title FROM clinical_assessments
       WHERE clinic_id=? AND patient_id=? AND user_id=? ORDER BY updated_at DESC`).all(...key(req));
-    res.json({assessments:rows, patientName:res.locals.assessmentPatient.name});
+    res.json({assessments:rows, patientName:res.locals.assessmentPatient.name, signer:getSigner(req)});
   });
   const find = db.prepare('SELECT * FROM clinical_assessments WHERE clinic_id=? AND patient_id=? AND user_id=? AND id=?');
   const visible = (...args) => {
@@ -158,6 +165,11 @@ export function installAssessments(router, db) {
       });
     }
     catch (error) { return res.status(400).json({error:error.message}); }
+    const includeSigner = req.body.includeSigner ?? Boolean(JSON.parse(row.payload).signer);
+    if (includeSigner === true) {
+      payload.signer = getSigner(req);
+      if (!payload.signer) return res.status(400).json({error:'Preencha o nome e o registro no conselho em Meu perfil antes de incluir a assinatura.'});
+    }
     const now = new Date().toISOString();
     const final = req.body.finalize === true;
     if (final && ((!payload.applications.length && !/[^\s<>]/.test(payload.report.replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ')) && !Object.keys(payload.results).length && !payload.report.includes('<img ')) || payload.applications.some(app => !app.informant || app.answers.includes(null)))) {

@@ -28,3 +28,16 @@ hr[data-page-break] { border: 0; border-top: 1px dashed #90abc2; margin: 2em 0; 
   main { max-width: none; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
   hr[data-page-break] { border: 0; margin: 0; break-after: page; }
 }
+
+.av-document-signer {
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  max-width: 100%;
+  min-width: 42%;
+  margin: 2.5em auto 0;
+  padding: .5em 1em 0;
+  border-top: 1px solid #64748b;
+  text-align: center;
+  break-inside: avoid;
+}

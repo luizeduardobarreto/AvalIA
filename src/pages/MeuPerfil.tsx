@@ -214,8 +214,8 @@ export const MeuPerfil: React.FC<{ theme: "light" | "dark"; onToggleTheme: () =>
                   <input className="input" value={prof.specialty} onChange={(e) => setProf({ ...prof, specialty: e.target.value })} maxLength={80} />
                 </label>
                 <label className="mp2-field">
-                  <span>Registro (CRM, COREN…)</span>
-                  <input className="input" value={prof.registry} onChange={(e) => setProf({ ...prof, registry: e.target.value })} maxLength={80} />
+                  <span>Conselho de classe e registro</span>
+                  <input className="input" placeholder="Ex.: CRP 06/123456 ou CRM-SP 123456" value={prof.registry} onChange={(e) => setProf({ ...prof, registry: e.target.value })} maxLength={80} />
                 </label>
                 <label className="mp2-field">
                   <span>Sala</span>

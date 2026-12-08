@@ -75,6 +75,17 @@ try {
  assert.equal((await call(assessmentUrl)).status,401);
  assert.equal((await call(assessmentUrl,'GET',undefined,{Cookie:reception.cookie,'X-Clinic-Id':ctx.data.clinic.id})).status,403);
  assert.equal((await call(assessmentUrl,'GET',undefined,{...H,'X-Clinic-Id':other.id})).status,404);
+ const profile=await call('/api/admin/me/perfil','PUT',{
+   name:'Profissional AvalIA de Teste', professional:{registry:'CRP 06/123456'},
+ },H);
+ assert.equal(profile.status,200);
+ assert.equal(profile.data.professional.name,'Profissional AvalIA de Teste');
+ const refreshedContext=await call('/api/admin/context','GET',undefined,H);
+ assert.equal(refreshedContext.data.professionalId,profile.data.professional.id);
+ assert.equal(refreshedContext.data.professionals.find(prof=>prof.id===refreshedContext.data.professionalId).name,profile.data.professional.name);
+ assert.equal(refreshedContext.data.clinic.name,ctx.data.clinic.name);
+ const signer={name:'Profissional AvalIA de Teste',registry:'CRP 06/123456'};
+ assert.deepEqual((await call(assessmentUrl,'GET',undefined,H)).data.signer,signer);
  const assessment=await call(assessmentUrl,'POST',{},H);
  assert.equal(assessment.status,201);
  const assessmentItem=`${assessmentUrl}/${assessment.data.id}`;
@@ -94,7 +105,11 @@ try {
  assert.equal((await call(assessmentItem,'PUT',input,H)).status,409);
  const restored=await call(assessmentItem,'GET',undefined,H);
  assert.deepEqual(restored.data,saved.data);
- const finalized=await call(assessmentItem,'PUT',{...saved.data,finalize:true},H);
+ const finalized=await call(assessmentItem,'PUT',{...saved.data,finalize:true,includeSigner:true,signer:{name:'Outro nome',registry:'Outro registro'}},H);
+ assert.deepEqual(finalized.data.signer,signer);
+ const renamed=await call('/api/admin/me/perfil','PUT',{name:'Nome Atualizado de Teste',professional:{registry:'CRM-SP 654321'}},H);
+ assert.equal(renamed.status,200);
+ assert.deepEqual((await call(assessmentItem,'GET',undefined,H)).data.signer,signer);
  assert.ok(finalized.data.finalizedAt);
  assert.equal(finalized.data.applications[0].chart,true);
  assert.equal(finalized.data.applications[0].table,false);

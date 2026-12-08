@@ -1,3 +1,4 @@
+import type { Assessment, AssessmentSummary } from "./assessments";
 import { readVerComo } from "./ver-como";
 /* ==========================================================================
    AvalIA — Cliente HTTP Tipado (Publico, Auth, Admin, Growth e DATASUS/SUS)
@@ -1988,6 +1989,13 @@ export const api = {
         { method: "POST", body: body || {} },
       ),
 
+    listAssessments: (id: string, clinicId: string) => request<{assessments: AssessmentSummary[]; patientName: string}>(`/api/admin/patients/${encodeURIComponent(id)}/assessments`, {clinicId}),
+    createAssessment: (id: string, clinicId: string) => request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments`, {method:"POST", body:{}, clinicId}),
+    getAssessment: (id: string, assessmentId: string, clinicId: string) => request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(assessmentId)}`, {clinicId}),
+    saveAssessment: (id: string, assessment: Assessment, finalize: boolean, clinicId: string) => request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(assessment.id)}`, {
+      method:"PUT", body:{title:assessment.title, applications:assessment.applications.map(({rows,rule,age,...application})=>application),
+        report:assessment.report, revision:assessment.revision, finalize}, clinicId,
+    }),
     getConsultationDraft: (id: string, clinicId: string) => request<{draft: any; revision: number; updatedAt?: string}>(`/api/admin/patients/${encodeURIComponent(id)}/consultation-draft`, {clinicId}),
     saveConsultationDraft: (id: string, draft: unknown, revision: number, clinicId: string) => request<{revision: number; updatedAt: string}>(`/api/admin/patients/${encodeURIComponent(id)}/consultation-draft`, {method: "PUT", body: {draft, revision}, clinicId}),
     /* CRM Pacientes & Prontuario */

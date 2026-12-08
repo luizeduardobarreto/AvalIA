@@ -3,6 +3,7 @@ import {Search,Plus,Users,Stethoscope} from 'lucide-react';
 import {api,type AdminContextResponse,type PatientListItem} from '../lib/api';
 import {navigate,type AdminSection} from '../lib/router';
 import {accessesOf,canSeeClinical} from '../lib/spaces';
+import {AssessmentWorkspace} from '../components/AssessmentWorkspace';
 import {PatientDrawer360} from '../components/PatientDrawer360';
 import {Paginacao,usePaginacao} from '../components/Paginacao';
 import '../styles/atendimento.css';
@@ -10,13 +11,17 @@ import '../styles/avalia.css';
 export function ClinicalWorkspace({context,section,patientId,onChanged}:{context:AdminContextResponse;section:AdminSection;patientId?:string;onChanged:()=>void}) {
  const [patients,setPatients]=useState<PatientListItem[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[query,setQuery]=useState(''),[creating,setCreating]=useState(false),[saving,setSaving]=useState(false);
  const [form,setForm]=useState({name:'',birthDate:'',cpf:'',phone:'',email:''});
+ const [assessmentPatient,setAssessmentPatient]=useState<string>();
  const clinical=canSeeClinical(accessesOf(context.clinics,context.clinic.id));
  useEffect(()=>{let active=true;api.admin.listPatients({limit:2000}).then(r=>{if(active)setPatients((r.patients || []) as PatientListItem[]);}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[context.clinic.id]);
  const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const matches=patients.filter(p=>norm([p.name,p.phone,p.email,(p as any).cpf].join(' ')).includes(norm(query))).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
  const pag=usePaginacao(matches,query);
  async function create(e:React.FormEvent){e.preventDefault();if(saving)return;setSaving(true);setError('');try{const r=await api.admin.createPatient({...form,source:'manual',stage:'agendado',estimatedValueCents:0});const p=r.patient as {id:string};onChanged();navigate(`/admin/pacientes/${encodeURIComponent(p.id)}`);}catch(e:any){setError(e.message);}finally{setSaving(false);}}
- if(patientId)return <div className="av-workspace"><div className="av-patient-actions">{clinical && section!=='atendimentos' && <button className="btn btn-primary" onClick={()=>navigate(`/admin/atendimentos/${encodeURIComponent(patientId)}`)}><Plus size={16}/>Nova consulta / retomar rascunho</button>}</div><PatientDrawer360 key={patientId} patientId={patientId} context={context} asPage consultation={section==='atendimentos'} onClose={()=>navigate('/admin/pacientes')} onChanged={onChanged}/></div>;
+ if(patientId && clinical && assessmentPatient===patientId && section==='pacientes')
+   return <AssessmentWorkspace key={`${context.clinic.id}:${patientId}`} patientId={patientId}
+     clinicId={context.clinic.id} onClose={()=>setAssessmentPatient(undefined)}/>;
+ if(patientId)return <div className="av-workspace"><div className="av-patient-actions">{clinical && section==='pacientes' && <button className="btn btn-primary" onClick={()=>setAssessmentPatient(patientId)}>Avaliações</button>}{clinical && section!=='atendimentos' && <button className="btn btn-primary" onClick={()=>navigate(`/admin/atendimentos/${encodeURIComponent(patientId)}`)}><Plus size={16}/>Nova consulta / retomar rascunho</button>}</div><PatientDrawer360 key={patientId} patientId={patientId} context={context} asPage consultation={section==='atendimentos'} onClose={()=>navigate('/admin/pacientes')} onChanged={onChanged}/></div>;
  return <div className="av-workspace"><header className="page-head"><div><span className="page-eyebrow">AvalIA · Atendimento clínico</span><h1 className="page-title">{section==='atendimentos'?'Consultas':'Pacientes'}</h1><p className="page-sub">{section==='atendimentos'?'Selecione um paciente para iniciar uma consulta ou retomar seu rascunho.':'Cadastro, histórico clínico e continuidade do cuidado.'}</p></div><button className="btn btn-primary" onClick={()=>setCreating(!creating)}><Plus size={16}/>Cadastrar paciente</button></header>
  {error&&<p className="auth-error" role="alert">{error}</p>}
  {creating&&<form className="panel av-create" onSubmit={create}><h2>Novo paciente</h2><div className="av-form-grid">{([{key:'name',label:'Nome completo',type:'text',required:true},{key:'birthDate',label:'Data de nascimento',type:'date'},{key:'cpf',label:'CPF',type:'text'},{key:'phone',label:'Telefone com DDD',type:'tel',required:true},{key:'email',label:'E-mail',type:'email'}] as const).map(f=><label className="field-label" key={f.key}>{f.label}<input className="input" type={f.type} required={'required' in f&&f.required} value={form[f.key]} max={f.key==='birthDate'?new Date().toLocaleDateString('en-CA'):undefined} onChange={e=>setForm({...form,[f.key]:e.target.value})}/></label>)}</div><div className="page-actions"><button className="btn btn-secondary" type="button" disabled={saving} onClick={()=>setCreating(false)}>Cancelar</button><button className="btn btn-primary" disabled={saving}>{saving?'Salvando…':'Salvar e abrir cadastro'}</button></div></form>}

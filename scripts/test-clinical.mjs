@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {scoreAssessmentApplication} from '../server/assessment-scoring.mjs';
 import {createApp} from '../server/index.mjs';
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'avalia-clinical-'));
 process.env.PULSO_SECRET_KEY_FILE=path.join(temp,'secret.key');
@@ -30,5 +31,74 @@ try {
  assert.equal((await call(url,'PUT',{draft,revision:0},H)).status,409);
  const detail=await call(`/api/admin/patients/${id}`,'GET',undefined,H);assert.equal(detail.data.clinicalNotes.length,1);
  assert.ok(db.prepare('SELECT last_visit_at FROM patients WHERE id=?').get(id).last_visit_at);
+ const groups = [[3,5,10,13,16,17,21],[2,4,7,9,15,19,20],[1,6,8,11,12,14,18]];
+ const expected = [
+   [['Normal',5],['Leve',2],['Moderada',4],['Severa',3],['Extremamente severa',8]],
+   [['Normal',4],['Leve',1],['Moderada',3],['Severa',2],['Extremamente severa',12]],
+   [['Normal',8],['Leve',2],['Moderada',3],['Severa',4],['Extremamente severa',5]],
+ ].map(ranges=>ranges.flatMap(([label,count])=>Array(count).fill(label)));
+ for (let item=1;item<=21;item++) {
+   const answers=Array(21).fill(0); answers[item-1]=1;
+   assert.deepEqual(scoreAssessmentApplication({instrument:'dass21',answers}).map(row=>row.score),
+     groups.map(group=>group.includes(item)?2:0));
+ }
+ for (const [i,group] of groups.entries()) for (let raw=0;raw<=21;raw++) {
+   const answers=Array(21).fill(0);
+   group.forEach((item,j)=>{answers[item-1]=Math.max(0,Math.min(3,raw-j*3));});
+   const score=scoreAssessmentApplication({instrument:'dass21',answers})[i];
+   assert.equal(score.score,raw*2);
+   assert.equal(score.classification,expected[i][raw]);
+ }
+ const thresholds={
+   family:[[15,17,12,13],[15,15,12,9],[19,16,13,9]],
+   school:[[22,22,21,21],[25,25,21,17],[24,18,19,15]],
+ };
+ for (const [instrument,bands] of Object.entries(thresholds)) for (const [band,minimums] of bands.entries()) {
+   for (const [i,minimum] of minimums.entries()) for (const delta of [-1,0]) {
+     const answers=Array(instrument==='family'?41:26).fill(0);
+     for(let j=0;j<9;j++) answers[j*2+i%2]=Math.max(0,Math.min(3,minimum+delta-j*3));
+     const row=scoreAssessmentApplication({instrument,answers,age:5+band*3,normSex:i<2?'M':'F'})[i%2];
+     assert.equal(row.classification,delta===0?'Atinge o limiar':'Abaixo do limiar');
+   }
+ }
+ for(const instrument of ['family','school']) for(const count of [3,4]) {
+   const answers=Array(instrument==='family'?41:26).fill(0);
+   answers.fill(2,18,18+count);
+   if(instrument==='family') answers.fill(1,26,26+count-1);
+   const rows=scoreAssessmentApplication({instrument,answers,age:14,normSex:'M'});
+   assert.equal(rows[0].classification,'Sem norma aplicável');
+   assert.equal(rows[2].classification,count===4?'Atinge o limiar':'Abaixo do limiar');
+   if(instrument==='family') assert.equal(rows[3].classification,count===4?'Atinge o limiar':'Abaixo do limiar');
+   else assert.equal(rows.length,3);
+ }
+ const assessmentUrl=`/api/admin/patients/${id}/assessments`;
+ assert.equal((await call(assessmentUrl)).status,401);
+ assert.equal((await call(assessmentUrl,'GET',undefined,{Cookie:reception.cookie,'X-Clinic-Id':ctx.data.clinic.id})).status,403);
+ assert.equal((await call(assessmentUrl,'GET',undefined,{...H,'X-Clinic-Id':other.id})).status,404);
+ const assessment=await call(assessmentUrl,'POST',{},H);
+ assert.equal(assessment.status,201);
+ const assessmentItem=`${assessmentUrl}/${assessment.data.id}`;
+ const answers=Array(21).fill(0);
+ [1,6,8].forEach(item=>{answers[item-1]=3;});
+ const application={id:crypto.randomUUID(), instrument:'dass21', date:'2026-12-08', informant:'Paciente fictício',normSex:'',answers,table:false,chart:true};
+ const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+XwNuAAAAAElFTkSuQmCC';
+ const input={...assessment.data,applications:[application],report:`<p>Síntese</p><img src="${image}" alt="Teste"><img src="https://example.com/x"><script>alert(1)</script>`};
+ const incomplete=await call(assessmentItem,'PUT',{...input,finalize:true,applications:[{...application,answers:[null,...answers.slice(1)]}]},H);
+ assert.equal(incomplete.status,400);
+ const saved=await call(assessmentItem,'PUT',input,H);
+ assert.equal(saved.status,200,JSON.stringify(saved.data));
+ assert.equal(saved.data.applications[0].rows[2].score,18);
+ assert.equal(saved.data.applications[0].rows[2].classification,'Leve');
+ assert.ok(saved.data.report.includes(image));
+ assert.ok(!saved.data.report.includes('example.com') && !saved.data.report.includes('script'));
+ assert.equal((await call(assessmentItem,'PUT',input,H)).status,409);
+ const restored=await call(assessmentItem,'GET',undefined,H);
+ assert.deepEqual(restored.data,saved.data);
+ const finalized=await call(assessmentItem,'PUT',{...saved.data,finalize:true},H);
+ assert.ok(finalized.data.finalizedAt);
+ assert.equal(finalized.data.applications[0].chart,true);
+ assert.equal(finalized.data.applications[0].table,false);
+ assert.equal((await call(assessmentItem,'PUT',finalized.data,H)).status,409);
+ console.log('PASS: 66 escores DASS-21, 21 mapeamentos de itens, 24 cortes Barkley, rascunho, imagem, seleção e relatório imutável.');
  console.log('PASS: cadastro, recuperação de rascunho, sanitização, conflito entre abas, autenticação, acesso clínico, isolamento entre clínicas, registro definitivo e repetição sem duplicidade.');
 } finally {server.closeAllConnections();await new Promise(r=>server.close(r));db.close();fs.rmSync(temp,{recursive:true,force:true});}

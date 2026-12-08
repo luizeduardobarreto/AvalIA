@@ -1,3 +1,4 @@
+import { installAssessments } from "./assessments.mjs";
 import { installConsultationDrafts, cleanRichContent } from "./consultation-drafts.mjs";
 import { audit, origemDoPainel } from "./security.mjs";
 import express from "express";
@@ -683,6 +684,7 @@ export function createAdminRouter(db) {
   // Clinica ativa: somente clinicas em que o usuario logado e membro.
   router.use(createActiveClinicMiddleware(db));
   installConsultationDrafts(router, db);
+  installAssessments(router, db);
 
   /**
    * GET /api/admin/context

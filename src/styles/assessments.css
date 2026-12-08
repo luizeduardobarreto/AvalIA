@@ -1,0 +1,20 @@
+.av-assessment-panel { display: grid; gap: 16px; }
+.av-assessment-fields,.av-assessment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.av-assessment fieldset { border: 0; padding: 0; min-width: 0; }
+.av-assessment-items { display: grid; }
+.av-assessment-item { display: grid; grid-template-columns: minmax(0,1fr) 132px; gap: 16px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--linha); }
+.av-score-chart { display: grid; gap: 12px; margin: 16px 0; }
+.av-score-chart label { display: grid; grid-template-columns: minmax(140px,1fr) minmax(160px,2fr); gap: 10px; }
+.av-score-chart meter { width: 70%; }
+.av-assessment-report section { margin-top: 20px; }
+.av-assessment-report img,.av-editor .tiptap img { display: block; max-width: 100%; max-height: 420px; object-fit: contain; margin: 8px 0; }
+.av-report-file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.av-toolbar label:focus-within { outline: 2px solid var(--acao); }
+.av-assessment-print { display: none; }
+@media print {
+  body:has(> .av-assessment-print) > :not(.av-assessment-print) { display: none !important; }
+  .av-assessment-print { display: block; background: #fff; color: #111; font-size: 11pt; print-color-adjust: exact; }
+  .av-assessment-print section,.av-assessment-print img,.av-assessment-print figure { break-inside: avoid; }
+  .av-assessment-print .data-table { width: 100%; border-collapse: collapse; }
+  .av-assessment-print th,.av-assessment-print td { color: #111; background: #fff; border: 1px solid #aaa; padding: 6px; }
+}

@@ -1,14 +1,45 @@
 import React, { useEffect } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
+import { Node } from "@tiptap/core";
 import StarterKit from '@tiptap/starter-kit';
 import DOMPurify from 'dompurify';
+const ReportImage = Node.create({
+  name:'reportImage', group:'block', atom:true,
+  addAttributes() { return {src:{default:null},alt:{default:''}}; },
+  parseHTML() { return [{tag:'img[src]'}]; },
+  renderHTML({HTMLAttributes}) { return ['img',HTMLAttributes]; },
+});
+const reportExtensions = [StarterKit,ReportImage];
+const plainExtensions = [StarterKit];
+
 export function RichContent({html, text}: {html?: string; text?: string}) {
   return html ? <div className="av-rich-content" dangerouslySetInnerHTML={{__html:DOMPurify.sanitize(html)}} /> : <div style={{whiteSpace:'pre-wrap'}}>{text}</div>;
 }
-export function RichTextEditor({label, value, disabled, onChange}: {label:string; value:string; disabled?:boolean; onChange:(html:string,text:string)=>void}) {
-  const editor=useEditor({extensions:[StarterKit],content:value,editable:!disabled,editorProps:{attributes:{role:'textbox','aria-label':label,'aria-multiline':'true'}},onUpdate:({editor})=>onChange(editor.getHTML(),editor.getText())});
+export function RichTextEditor({label, value, disabled, allowImages, onChange}: {label:string; value:string; disabled?:boolean; allowImages?:boolean; onChange:(html:string,text:string)=>void}) {
+  const editor=useEditor({extensions:allowImages ? reportExtensions : plainExtensions,content:value,editable:!disabled,editorProps:{attributes:{role:'textbox','aria-label':label,'aria-multiline':'true'}},onUpdate:({editor})=>onChange(editor.getHTML(),editor.getText())});
   useEffect(()=>{ if(editor && value!==editor.getHTML()) editor.commands.setContent(value,{emitUpdate:false}); },[editor,value]);
   useEffect(()=>{editor?.setEditable(!disabled, false);},[editor,disabled]);
+  const [imageError,setImageError] = React.useState('');
+  async function insertImage(file: File | undefined) {
+    if (!file || !editor) return;
+    setImageError('');
+    if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 350_000) {
+      setImageError('Escolha um PNG, JPEG ou WebP de até 350 KB.');
+      return;
+    }
+    if (value.length + Math.ceil(file.size / 3) * 4 > 1_380_000) {
+      setImageError('O relatório atingiu o limite de imagens.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => setImageError('Não foi possível ler a imagem.');
+    reader.onload = () => {
+      if (!editor.isDestroyed && editor.isEditable) {
+        editor.chain().focus().insertContent({type:'reportImage',attrs:{src:reader.result,alt:file.name}}).run();
+      }
+    };
+    reader.readAsDataURL(file);
+  }
   if(!editor) return null;
   return <div className="av-editor"><div className="av-toolbar" role="toolbar" aria-label={`Formatação: ${label}`}>
     <button type="button" disabled={disabled} aria-label="Negrito" onClick={()=>editor.chain().focus().toggleBold().run()}><strong>B</strong></button>
@@ -17,5 +48,9 @@ export function RichTextEditor({label, value, disabled, onChange}: {label:string
     <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().toggleOrderedList().run()}>Lista numerada</button>
     <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().undo().run()}>Desfazer</button>
     <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().redo().run()}>Refazer</button>
-  </div><EditorContent editor={editor}/></div>;
+    {allowImages && <label className="btn btn-secondary btn-sm">Inserir imagem
+      <input type="file" className="av-report-file" aria-label="Inserir imagem do arquivo" accept="image/png,image/jpeg,image/webp"
+        disabled={disabled} onChange={e=>{void insertImage(e.currentTarget.files?.[0]);e.currentTarget.value='';}} />
+    </label>}
+  </div>{imageError && <p role="alert">{imageError}</p>}<EditorContent editor={editor}/></div>;
 }

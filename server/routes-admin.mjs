@@ -1,3 +1,4 @@
+import { installClinicalDashboard } from "./clinical-dashboard.mjs";
 import { installAssessments } from "./assessments.mjs";
 import { installConsultationDrafts, cleanRichContent } from "./consultation-drafts.mjs";
 import { audit, origemDoPainel } from "./security.mjs";
@@ -685,6 +686,7 @@ export function createAdminRouter(db) {
   router.use(createActiveClinicMiddleware(db));
   installConsultationDrafts(router, db);
   installAssessments(router, db);
+  installClinicalDashboard(router, db);
 
   /**
    * GET /api/admin/context

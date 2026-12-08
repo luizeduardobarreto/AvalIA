@@ -22,15 +22,15 @@ export type AdminSection =
   | "consulta"
   | "perfil";
 
-export type AppRoute = { kind: "admin"; section: AdminSection; id?: string };
+export type AppRoute = { kind: "admin"; section: AdminSection; id?: string; assessmentId?:string };
 
 export function parseRoute(pathname: string): AppRoute {
   const clean = (pathname || "/").replace(/\/+$/, "") || "/";
   const parts = clean.split("/").filter(Boolean);
 
-  const allowed = new Set(["pacientes", "atendimentos", "configuracoes", "preferencias", "perfil"]);
-  const section = (parts[0] === "admin" && allowed.has(parts[1]) ? parts[1] : "pacientes") as AdminSection;
-  return { kind: "admin", section, id: allowed.has(parts[1]) && parts[2] ? decodeURIComponent(parts[2]) : undefined };
+  const allowed = new Set(["dashboard", "pacientes", "atendimentos", "configuracoes", "preferencias", "perfil"]);
+  const section = (parts[0] === "admin" && allowed.has(parts[1]) ? parts[1] : "dashboard") as AdminSection;
+  return { kind: "admin", section, id: allowed.has(parts[1]) && parts[2] ? decodeURIComponent(parts[2]) : undefined, assessmentId: section === "pacientes" && parts[3] === "avaliacoes" ? parts[4] : undefined };
 }
 
 export function adminPathFor(section: AdminSection): string {

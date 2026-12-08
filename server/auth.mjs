@@ -287,6 +287,13 @@ export function isAllowedByAccess(req) {
   const clinical = a.has("profissional") || a.has("enfermagem");
 
   if (path === "/context") return m === "GET";
+  if (a.has("profissional") && !R && !a.has("enfermagem")) {
+    if (/^\/(proposals|contracts|tv)(?:\/|$)/.test(path) ||
+      /^\/patients\/[^/]+\/proposals(?:\/|$)/.test(path) ||
+      path === "/midia/minha-foto") return false;
+  }
+  if (/^\/patients\/[^/]+\/assessments(?:\/|$)/.test(path)) return clinical;
+  if (/^\/clinical-dashboard(?:\/|$)/.test(path)) return clinical;
   // Fila, tarefas, exames e anexos: o roteador de atendimento confere acesso por acao.
   if (/^\/(fila|tarefas|exames|anexos)(\/|$)/.test(path)) return true;
   if (path === "/patients") return m === "GET" || m === "POST";

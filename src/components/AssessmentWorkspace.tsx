@@ -75,7 +75,7 @@ function ApplicationForm({application, locked, onChange, onRemove}: {
   </section>;
 }
 
-export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:string;clinicId:string;onClose:()=>void}) {
+export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onClose}: {patientId:string;clinicId:string;initialAssessmentId?:string;onClose:()=>void}) {
   const [list,setList] = useState<AssessmentSummary[]>([]);
   const [showDeleted,setShowDeleted] = useState(false);
   const [draft,setDraft] = useState<Assessment|null>(null);
@@ -96,11 +96,15 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
 
   useEffect(()=>{
     let active = true;
-    api.admin.listAssessments(patientId,clinicId).then(result=>{
-      if (active) {setList(result.assessments);setName(result.patientName);setSigner(result.signer);}
+    Promise.all([api.admin.listAssessments(patientId,clinicId),
+      initialAssessmentId ? api.admin.getAssessment(patientId,initialAssessmentId,clinicId) : Promise.resolve(null),
+    ]).then(([result,initial])=>{
+      if (!active) return;
+      setList(result.assessments);setName(result.patientName);setSigner(result.signer);
+      if (initial) {setDraft(migrateReport(initial));setTab(initial.finalizedAt?'report':'analysis');}
     }).catch(error=>{if (active) setError(error.message);}).finally(()=>{if (active) setBusy(false);});
     return ()=>{active=false;};
-  },[patientId,clinicId]);
+  },[patientId,clinicId,initialAssessmentId]);
 
   function edit(next:Assessment) {setDraft(next);setDirty(true);setStatus('Alterações não salvas');}
   async function open(id?:string) {

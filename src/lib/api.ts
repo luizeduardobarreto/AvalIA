@@ -1,3 +1,4 @@
+import type {ClinicalDashboardData,ClinicalReminder,ReminderInput} from "./clinical-dashboard";
 import type { Assessment, AssessmentSummary, ReportAppearance, ReportSigner } from "./assessments";
 import { readVerComo } from "./ver-como";
 /* ==========================================================================
@@ -1997,6 +1998,14 @@ export const api = {
       request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(item.id)}/lifecycle`, {
         method:"POST", body:{action,revision:item.revision}, clinicId,
       }),
+    clinicalDashboard: (month:string,clinicId:string,page:number,signal?:AbortSignal) =>
+      request<ClinicalDashboardData>("/api/admin/clinical-dashboard",{query:{month,page},clinicId,signal}),
+    createClinicalReminder: (body:ReminderInput,clinicId:string) =>
+      request<ClinicalReminder>("/api/admin/clinical-dashboard/reminders",{method:"POST",body,clinicId}),
+    updateClinicalReminder: (id:string,body:ReminderInput|{completed:boolean},clinicId:string) =>
+      request<ClinicalReminder>(`/api/admin/clinical-dashboard/reminders/${encodeURIComponent(id)}`,{method:"PATCH",body,clinicId}),
+    deleteClinicalReminder: (id:string,clinicId:string) =>
+      request<{ok:boolean}>(`/api/admin/clinical-dashboard/reminders/${encodeURIComponent(id)}`,{method:"DELETE",clinicId}),
     getReportAppearance: (clinicId:string) => request<{appearance:ReportAppearance|null; signer:ReportSigner|null}>("/api/admin/report-appearance",{clinicId}),
     saveReportAppearance: (appearance:ReportAppearance, clinicId:string) =>
       request<{appearance:ReportAppearance}>("/api/admin/report-appearance", {method:"PUT",body:{appearance},clinicId}),

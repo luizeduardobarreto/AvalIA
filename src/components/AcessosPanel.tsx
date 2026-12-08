@@ -85,7 +85,7 @@ export const AcessosPanel: React.FC<{
       onNotice(
         "ok",
         res.professionalCreated
-          ? `Equipes de ${primeiro(m.name)} salvas, e o cadastro dela na agenda e no site foi criado.`
+          ? `Acesso de ${primeiro(m.name)} salvo e identificação profissional criada.`
           : `Equipes de ${primeiro(m.name)} salvas. Vale no próximo carregamento da tela.`,
       );
       await load();
@@ -135,12 +135,12 @@ export const AcessosPanel: React.FC<{
       <div className="ac-head">
         <div>
           <p className="panel-sub">
-            Cada pessoa entra com o próprio login e trabalha no espaço da sua equipe. A recepção nunca abre prontuário.
+            A clínica administra as contas. Cada profissional entra com o próprio login para acessar prontuários, aplicar testes e emitir relatórios.
           </p>
         </div>
         {!novo && (
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setNovo(true)}>
-            <UserPlus size={15} /> Cadastrar funcionário
+            <UserPlus size={15} /> Cadastrar profissional
           </button>
         )}
       </div>
@@ -212,9 +212,9 @@ export const AcessosPanel: React.FC<{
                     value={d.professionalId}
                     disabled={lock && m.role !== "owner"}
                     onChange={(e) => setDraft((x) => ({ ...x, [m.id]: { ...d, professionalId: e.target.value } }))}
-                    aria-label={`Cadastro na agenda de ${m.name}`}
+                    aria-label={`Identificação profissional de ${m.name}`}
                   >
-                    <option value="">{m.professionalId ? "Manter o cadastro atual" : "Criar cadastro novo na agenda"}</option>
+                    <option value="">{m.professionalId ? "Manter o cadastro atual" : "Criar identificação profissional"}</option>
                     {profs.map((p) => {
                       const deOutro = p.linkedUserId && p.linkedUserId !== m.id;
                       return (
@@ -358,7 +358,7 @@ const NovoFuncionario: React.FC<{
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState(() => gerarSenha());
-  const [accesses, setAccesses] = useState<Access[]>(["recepcao"]);
+  const [accesses, setAccesses] = useState<Access[]>(["profissional"]);
   const [professionalId, setProfessionalId] = useState("new");
   const [professionalRole, setProfessionalRole] = useState("");
   const [registry, setRegistry] = useState("");
@@ -411,7 +411,7 @@ const NovoFuncionario: React.FC<{
       <div className="field">
         <span className="field-label">Equipes</span>
         <div className="ac-chips" role="group" aria-label="Equipes do funcionário">
-          {ORDER.map((a) => {
+          {(["profissional","gestao"] as const).map((a) => {
             const on = accesses.includes(a);
             const locked = a === "gestao" && !isOwner;
             return (
@@ -422,10 +422,10 @@ const NovoFuncionario: React.FC<{
                 disabled={locked}
                 title={locked ? "Só o dono cadastra alguém na gestão" : undefined}
                 className={`ac-chip c-${SPACES[a].color}${on ? " is-on" : ""}`}
-                onClick={() => setAccesses((x) => (on ? x.filter((y) => y !== a) : [...x, a]))}
+                onClick={() => setAccesses([a])}
               >
                 <span className="px-space-dot" aria-hidden="true" />
-                {SPACES[a].label}
+                {a === "gestao" ? "Administrador" : "Consultório"}
               </button>
             );
           })}
@@ -433,7 +433,7 @@ const NovoFuncionario: React.FC<{
       </div>
       {accesses.includes("profissional") && (
         <div className="field">
-          <label className="field-label" htmlFor="nf-prof">Cadastro na agenda e no site</label>
+          <label className="field-label" htmlFor="nf-prof">Identificação profissional</label>
           <select id="nf-prof" className="select" value={professionalId} onChange={(e) => setProfessionalId(e.target.value)}>
             <option value="new">Criar agora, com o nome {name.trim() ? `"${name.trim()}"` : "da pessoa"}</option>
             {livres.map((p) => (

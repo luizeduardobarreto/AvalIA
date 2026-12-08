@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ClipboardList,
   Activity,
   Building2,
   CalendarClock,
@@ -68,6 +69,7 @@ interface NavDef {
 }
 
 const ALL_NAV_ITEMS: NavDef[] = [
+ { id: "dashboard", label: "Início", shortDesc: "Avaliações, pendências e calendário", group: "operacao", icon: ClipboardList },
  { id: "pacientes", label: "Pacientes", shortDesc: "Cadastro e prontuário", group: "pacientes", icon: Contact },
  { id: "atendimentos", label: "Consultas", shortDesc: "Iniciar ou continuar um atendimento", group: "operacao", icon: Stethoscope },
  { id: "configuracoes", label: "Equipe e acessos", shortDesc: "Profissionais e permissões", group: "sistema", icon: Settings },
@@ -305,7 +307,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               type="button"
               className="fx-brand-btn"
               onClick={() => {
-                navigate(adminPathFor("pacientes"));
+                navigate(adminPathFor("dashboard"));
                 setMobileOpen(false);
               }}
               title="AvalIA — Atendimento"

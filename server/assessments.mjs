@@ -5,6 +5,8 @@ import { scoreAssessmentApplication } from './assessment-scoring.mjs';
 const path = '/patients/:id/assessments';
 const sizes = {dass21:21, family:41, school:26};
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const resultKey = /^[0-9a-f-]{36}:[0-9a-f-]{36}:\d{1,10}$/i;
+const resultKinds = ['table','chart'];
 const image = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const rules = {dass21:'DASS-21 · Vignola e Tucci 2014, tabela 2', family:'DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26', school:'DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26'};
 
@@ -13,7 +15,7 @@ function ageAt(birth, date) {
   return Number(date.slice(0,4)) - Number(birth.slice(0,4)) - Number(date.slice(5) < birth.slice(5));
 }
 
-function normalize(body, patient) {
+function normalize(body, patient, resolveResult) {
   if (!body || typeof body.title !== 'string' || !body.title.trim() || body.title.length > 160 ||
       !Array.isArray(body.applications) || body.applications.length > 12 ||
       typeof body.report !== 'string' || body.report.length > 1400000) throw Error('Avaliação inválida.');
@@ -34,10 +36,25 @@ function normalize(body, patient) {
     return {id,instrument,date,informant:informant.trim(),normSex,answers,age,rows,rule:rules[instrument],
       table:complete && app.table === true, chart:complete && app.chart === true};
   });
-  const report = sanitizeHtml(body.report,{allowedTags:['p','br','strong','em','s','ul','ol','li','h2','h3','blockquote','img'],
-    allowedAttributes:{img:['src','alt']}, allowedSchemesByTag:{img:['data']},
-    exclusiveFilter: frame => frame.tag === 'img' && !image.test(frame.attribs.src || '')});
-  return {title:body.title.trim(), applications, report};
+  const references = new Set();
+  const report = sanitizeHtml(body.report,{allowedTags:['p','br','strong','em','u','s','ul','ol','li','h2','h3','blockquote','img','div','h1','hr'],
+    allowedAttributes:{img:['src','alt'],div:['data-result-key','data-result-kind'],hr:['data-page-break']}, allowedSchemesByTag:{img:['data']},
+    exclusiveFilter: frame => {
+      if (frame.tag === 'img') return !image.test(frame.attribs.src || '');
+      const ref = frame.attribs['data-result-key'];
+      if (!ref) return false;
+      if (!resultKey.test(ref) || !resultKinds.includes(frame.attribs['data-result-kind'])) return true;
+      references.add(ref);
+      return false;
+    }});
+  if (references.size > 36) throw Error('Use até 36 aplicações no relatório.');
+  const results = Object.fromEntries([...references].flatMap(ref => {
+    const result = resolveResult(ref,applications);
+    return result ? [[ref,result]] : [];
+  }));
+  if (body.finalize === true && Object.keys(results).length !== references.size)
+    throw Error('Revise os resultados pendentes ou removidos antes de finalizar.');
+  return {title:body.title.trim(), applications, report, results};
 }
 
 export function installAssessments(router, db) {
@@ -68,9 +85,21 @@ export function installAssessments(router, db) {
   router.post(path,(req,res) => {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    db.prepare('INSERT INTO clinical_assessments VALUES(?,?,?,?,1,?,NULL,?)').run(id,...key(req),JSON.stringify({
-      title:'Nova avaliação', applications:[], report:'',
-    }),now);
+    let payload = {title:'Nova avaliação',applications:[],report:''};
+    if (req.body?.copyFrom) {
+      const original = find.get(...key(req),String(req.body.copyFrom));
+      if (!original?.finalized_at) return res.status(404).json({error:'Relatório finalizado não encontrado.'});
+      payload = JSON.parse(original.payload);
+      payload.title = `${payload.title.slice(0,144)} — cópia`;
+      payload.report = payload.report.replaceAll(`data-result-key="${original.id}:`,`data-result-key="${id}:`);
+      if (payload.results) {
+        payload.results = Object.fromEntries(Object.entries(payload.results).map(([ref,result])=>[
+          ref.startsWith(original.id+':') ? id+ref.slice(original.id.length) : ref,result,
+        ]));
+      }
+    }
+    db.prepare('INSERT INTO clinical_assessments VALUES(?,?,?,?,1,?,NULL,?)')
+      .run(id,...key(req),JSON.stringify(payload),now);
     res.status(201).json(view(find.get(...key(req),id)));
   });
   router.put(path+'/:assessmentId',(req,res) => {
@@ -78,11 +107,26 @@ export function installAssessments(router, db) {
     if (!row) return res.status(404).json({error:'Avaliação não encontrada.'});
     if (row.finalized_at || row.revision !== req.body?.revision) return res.status(409).json({error:'A avaliação foi finalizada ou alterada em outra aba.'});
     let payload;
-    try { payload = normalize(req.body,res.locals.assessmentPatient); }
+    try {
+      const previous = JSON.parse(row.payload);
+      payload = normalize(req.body,res.locals.assessmentPatient,(ref, applications) => {
+        const [sourceId,applicationId,revision] = ref.split(':');
+        if (sourceId !== row.id && previous.results?.[ref]) return previous.results[ref];
+        const source = sourceId === row.id ? row : find.get(...key(req),sourceId);
+        if (!source || (sourceId !== row.id && source.revision !== Number(revision))) {
+          throw Error('A avaliação de origem foi alterada ou está indisponível. Remova o bloco e selecione o resultado novamente.');
+        }
+        const sourcePayload = sourceId === row.id ? {title:req.body.title,applications} : JSON.parse(source.payload);
+        const app = sourcePayload.applications.find(app => app.id === applicationId);
+        if (!app?.informant || !app.rows?.length || app.rows.some(score => score.score === null)) return null;
+        const {instrument,date,informant,rows,rule} = app;
+        return {instrument,date,informant,rows,rule,title:sourcePayload.title};
+      });
+    }
     catch (error) { return res.status(400).json({error:error.message}); }
     const now = new Date().toISOString();
     const final = req.body.finalize === true;
-    if (final && (!payload.applications.length || payload.applications.some(app => !app.informant || app.answers.includes(null)))) {
+    if (final && ((!payload.applications.length && !/[^\s<>]/.test(payload.report.replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ')) && !Object.keys(payload.results).length && !payload.report.includes('<img ')) || payload.applications.some(app => !app.informant || app.answers.includes(null)))) {
       return res.status(400).json({error:'Complete as respostas e identifique os informantes antes de finalizar.'});
     }
     db.prepare('UPDATE clinical_assessments SET payload=?,revision=revision+1,updated_at=?,finalized_at=? WHERE id=?')

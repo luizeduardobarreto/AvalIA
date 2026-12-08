@@ -6,7 +6,8 @@ export type Application = {
   table:boolean; chart:boolean;
 };
 export type AssessmentSummary = {id:string; title:string; revision:number; finalizedAt:string|null; updatedAt:string};
-export type Assessment = AssessmentSummary & { applications:Application[]; report:string };
+export type ReportResult = Pick<Application, 'instrument' | 'informant' | 'date' | 'rule'> & {title:string; rows:ScoreRow[]};
+export type Assessment = AssessmentSummary & { applications:Application[]; report:string; results?:Record<string,ReportResult> };
 export const instruments = {
   dass21:{label:'DASS-21',size:21},
   family:{label:'Barkley · Família',size:41},

@@ -99,6 +99,26 @@ try {
  assert.equal(finalized.data.applications[0].chart,true);
  assert.equal(finalized.data.applications[0].table,false);
  assert.equal((await call(assessmentItem,'PUT',finalized.data,H)).status,409);
+ const composition=await call(assessmentUrl,'POST',{},H);
+ const compositionUrl=`${assessmentUrl}/${composition.data.id}`;
+ const ref=`${finalized.data.id}:${application.id}:${finalized.data.revision}`;
+ const composedHtml=`<h2>Demanda</h2><p>Antes do resultado.</p><div data-result-key="${ref}" data-result-kind="table"></div><p>Interpretação depois da tabela.</p><hr data-page-break="true"><div data-result-key="${ref}" data-result-kind="chart"></div><img src="${image}">`;
+ const compositionInput={...composition.data,report:composedHtml,results:{[ref]:{rows:[{score:999}]}}};
+ const composed=await call(compositionUrl,'PUT',compositionInput,H);
+ assert.equal(composed.status,200,JSON.stringify(composed.data));
+ assert.equal(composed.data.results[ref].rows[2].score,18);
+ assert.match(composed.data.report,/Antes do resultado.*data-result-kind="table".*Interpretação.*data-page-break.*data-result-kind="chart"/);
+ const invalid=await call(compositionUrl,'PUT',{...composed.data,report:composedHtml.replaceAll(ref,`${crypto.randomUUID()}:${application.id}:1`),finalize:true},H);
+ assert.equal(invalid.status,400);
+ const finalizedComposition=await call(compositionUrl,'PUT',{...composed.data,finalize:true},H);
+ assert.equal(finalizedComposition.status,200,JSON.stringify(finalizedComposition.data));
+ const editableCopy=await call(assessmentUrl,'POST',{copyFrom:finalizedComposition.data.id},H);
+ assert.equal(editableCopy.status,201);
+ assert.notEqual(editableCopy.data.id,finalizedComposition.data.id);
+ assert.equal(editableCopy.data.finalizedAt,null);
+ assert.deepEqual(editableCopy.data.results,finalizedComposition.data.results);
+ assert.equal(editableCopy.data.report,finalizedComposition.data.report);
+ console.log('PASS: relatório com blocos intercalados, origem verificada, escore fornecido pelo servidor, quebra de página e cópia editável.');
  console.log('PASS: 66 escores DASS-21, 21 mapeamentos de itens, 24 cortes Barkley, rascunho, imagem, seleção e relatório imutável.');
  console.log('PASS: cadastro, recuperação de rascunho, sanitização, conflito entre abas, autenticação, acesso clínico, isolamento entre clínicas, registro definitivo e repetição sem duplicidade.');
 } finally {server.closeAllConnections();await new Promise(r=>server.close(r));db.close();fs.rmSync(temp,{recursive:true,force:true});}

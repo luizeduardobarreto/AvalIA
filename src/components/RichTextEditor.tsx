@@ -1,21 +1,23 @@
 import React, { useEffect } from 'react';
-import { useEditor, EditorContent } from '@tiptap/react';
+import { useEditor, EditorContent, type Editor } from '@tiptap/react';
 import { Node } from "@tiptap/core";
 import StarterKit from '@tiptap/starter-kit';
 import DOMPurify from 'dompurify';
+import {ReportResultNode,ReportPageBreak} from './ReportResults';
+
 const ReportImage = Node.create({
   name:'reportImage', group:'block', atom:true,
   addAttributes() { return {src:{default:null},alt:{default:''}}; },
   parseHTML() { return [{tag:'img[src]'}]; },
   renderHTML({HTMLAttributes}) { return ['img',HTMLAttributes]; },
 });
-const reportExtensions = [StarterKit,ReportImage];
+const reportExtensions = [StarterKit.configure({heading:{levels:[1,2,3]}}),ReportImage,ReportResultNode,ReportPageBreak];
 const plainExtensions = [StarterKit];
 
 export function RichContent({html, text}: {html?: string; text?: string}) {
   return html ? <div className="av-rich-content" dangerouslySetInnerHTML={{__html:DOMPurify.sanitize(html)}} /> : <div style={{whiteSpace:'pre-wrap'}}>{text}</div>;
 }
-export function RichTextEditor({label, value, disabled, allowImages, onChange}: {label:string; value:string; disabled?:boolean; allowImages?:boolean; onChange:(html:string,text:string)=>void}) {
+export function RichTextEditor({label, value, disabled, allowImages, toolbar, onChange}: {label:string; value:string; disabled?:boolean; allowImages?:boolean; toolbar?:(editor:Editor)=>React.ReactNode; onChange:(html:string,text:string)=>void}) {
   const editor=useEditor({extensions:allowImages ? reportExtensions : plainExtensions,content:value,editable:!disabled,editorProps:{attributes:{role:'textbox','aria-label':label,'aria-multiline':'true'}},onUpdate:({editor})=>onChange(editor.getHTML(),editor.getText())});
   useEffect(()=>{ if(editor && value!==editor.getHTML()) editor.commands.setContent(value,{emitUpdate:false}); },[editor,value]);
   useEffect(()=>{editor?.setEditable(!disabled, false);},[editor,disabled]);
@@ -48,6 +50,14 @@ export function RichTextEditor({label, value, disabled, allowImages, onChange}: 
     <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().toggleOrderedList().run()}>Lista numerada</button>
     <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().undo().run()}>Desfazer</button>
     <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().redo().run()}>Refazer</button>
+    {allowImages && <>
+      <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().toggleHeading({level:2}).run()}>Título</button>
+      <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().toggleHeading({level:3}).run()}>Subtítulo</button>
+      <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().setParagraph().run()}>Parágrafo</button>
+      <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().toggleUnderline().run()}>Sublinhar</button>
+      <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().insertContent([{type:'reportPageBreak'},{type:'paragraph'}]).run()}>Quebra de página</button>
+      {toolbar?.(editor)}
+    </>}
     {allowImages && <label className="btn btn-secondary btn-sm">Inserir imagem
       <input type="file" className="av-report-file" aria-label="Inserir imagem do arquivo" accept="image/png,image/jpeg,image/webp"
         disabled={disabled} onChange={e=>{void insertImage(e.currentTarget.files?.[0]);e.currentTarget.value='';}} />

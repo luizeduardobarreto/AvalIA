@@ -114,6 +114,22 @@ try {
  assert.equal(finalized.data.applications[0].chart,true);
  assert.equal(finalized.data.applications[0].table,false);
  assert.equal((await call(assessmentItem,'PUT',finalized.data,H)).status,409);
+ const appearance={header:'Clínica de teste',footer:'Contato de teste',accent:'#174e67',alignment:'center',
+   showBrand:false,letterhead:image,signatureImage:image,top:24,bottom:18,left:15,right:20};
+ const appearanceUrl=`${assessmentUrl}/appearance`;
+ assert.equal((await call(appearanceUrl,'PUT',{appearance:{...appearance,accent:'red; color:blue'}},H)).status,400);
+ assert.equal((await call(appearanceUrl,'PUT',{appearance:{...appearance,signatureImage:'data:image/svg+xml;base64,AAAA'}},H)).status,400);
+ assert.equal((await call(appearanceUrl,'PUT',{appearance},H)).status,200);
+ const appearanceDraft=await call(assessmentUrl,'POST',{},H);
+ assert.deepEqual(appearanceDraft.data.appearance,appearance);
+ const appearanceDraftUrl=`${assessmentUrl}/${appearanceDraft.data.id}`;
+ const signedLayout=await call(appearanceDraftUrl,'PUT',{...appearanceDraft.data,report:'<p>Relatório com timbrado</p>',
+   includeSigner:true,finalize:true,appearance:{...appearance,top:30}},H);
+ assert.equal(signedLayout.status,200);
+ assert.equal(signedLayout.data.appearance.top,30);
+ assert.equal((await call(appearanceUrl,'PUT',{appearance:{...appearance,header:'Novo padrão'}},H)).status,200);
+ const persistedLayout=await call(appearanceDraftUrl,'GET',undefined,H);
+ assert.deepEqual(persistedLayout.data.appearance,signedLayout.data.appearance);
  const composition=await call(assessmentUrl,'POST',{},H);
  const compositionUrl=`${assessmentUrl}/${composition.data.id}`;
  const ref=`${finalized.data.id}:${application.id}:${finalized.data.revision}`;

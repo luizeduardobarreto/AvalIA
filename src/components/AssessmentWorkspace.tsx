@@ -1,9 +1,10 @@
 import {useEffect, useState} from 'react';
 import {api} from '../lib/api';
-import {dassItems, scaredParentItems, instruments, type Application, type Assessment, type AssessmentSummary, type Instrument, type ReportResult, type ReportSigner} from '../lib/assessments';
+import {dassItems, defaultReportAppearance, scaredParentItems, instruments, type Application, type Assessment, type AssessmentSummary, type Instrument, type ReportResult, type ReportSigner} from '../lib/assessments';
 import {RichTextEditor} from './RichTextEditor';
 import {ReportResultsContext,ResultTable} from './ReportResults';
 import {AssessmentReport,resultLabel} from './AssessmentReport';
+import {ReportAppearanceFields} from './ReportAppearanceFields';
 import '../styles/assessments.css';
 
 function applicationResults(assessment:Assessment, own=false): Record<string,ReportResult> {
@@ -87,6 +88,8 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
   const [status,setStatus] = useState('');
   const [tab,setTab] = useState<'analysis'|'report'>('analysis');
   const [preview,setPreview] = useState(false);
+  const [review,setReview] = useState(false);
+  const [autoPrint,setAutoPrint] = useState(false);
   const [source,setSource] = useState('');
   const [external,setExternal] = useState<Record<string,ReportResult>>({});
   const [chosen,setChosen] = useState('');
@@ -134,14 +137,33 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
     if (dirty && !window.confirm('Voltar ao histórico sem salvar as alterações?')) return;
     setDraft(null);setDirty(false);setPreview(false);setError('');setStatus('');
   }
-  async function save(finalize:boolean) {
-    if (!draft || busy) return;
+  async function save(finalize:boolean, report=draft) {
+    if (!report || busy) return;
     setBusy(true);setError('');
     try {
-      const saved = await api.admin.saveAssessment(patientId,draft,finalize,clinicId);
+      const saved = await api.admin.saveAssessment(patientId,report,finalize,clinicId);
       setDraft(saved);setDirty(false);
       setList(existing=>[saved,...existing.filter(item=>item.id!==saved.id)]);
       setStatus(finalize?'Relatório finalizado em testes.':'Rascunho salvo. Resultados atualizados.');
+      return saved;
+    } catch (error) {setError((error as Error).message);}
+    finally {setBusy(false);}
+  }
+  function closePreview() {setPreview(false);setReview(false);setAutoPrint(false);}
+  async function signReport(print:boolean) {
+    if (!draft || !signer) return;
+    const saved=await save(true,{...draft,signer});
+    if (!saved) return;
+    setReview(false);
+    if (print) setAutoPrint(true);
+    else {closePreview();setDraft(null);}
+  }
+  async function saveAppearanceDefault() {
+    if (busy) return;
+    setBusy(true);setError('');
+    try {
+      await api.admin.saveReportAppearance(patientId,draft?.appearance ?? defaultReportAppearance,clinicId);
+      setStatus('Aparência salva como padrão para novos relatórios.');
     } catch (error) {setError((error as Error).message);}
     finally {setBusy(false);}
   }
@@ -233,7 +255,8 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
           <ReportResultsContext.Provider value={results}>
             <RichTextEditor key={draft.id} label="Corpo do relatório" value={draft.report} allowImages disabled={locked}
               onChange={report=>edit({...draft,report})}
-              toolbar={editor=><div className="av-report-insert">
+              sidePanel={editor=><aside className="av-report-insert" aria-label="Resultados para o relatório">
+                <h3>Gráficos e tabelas</h3>
                 <label>Avaliação <select className="input" value={source} disabled={busy} onChange={e=>void loadSource(e.target.value)}>
                   <option value="">Avaliação atual</option>
                   {list.filter(item=>item.id!==draft.id && !item.deletedAt).map(item=><option key={item.id} value={item.id}>{item.title} · {new Date(item.updatedAt).toLocaleDateString('pt-BR')}</option>)}
@@ -248,9 +271,11 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
                   const blocks=(['table','chart'] as const).filter(kind=>parts[kind]).map(kind=>({type:'reportResult',attrs:{resultKey:currentChoice,kind}}));
                   editor.chain().focus().insertContent([...blocks,{type:'paragraph'}]).run();
                 }}>Inserir no texto</button>
-              </div>}
+              </aside>}
             />
           </ReportResultsContext.Provider>
+          <ReportAppearanceFields value={draft.appearance ?? defaultReportAppearance} disabled={locked}
+            onChange={appearance=>edit({...draft,appearance})} onSaveDefault={()=>void saveAppearanceDefault()}/>
           <div>
             <label><input type="checkbox" checked={!!draft.signer} disabled={locked || (!signer && !draft.signer)}
               onChange={e=>edit({...draft,signer:e.target.checked ? signer : null})}/> Incluir assinatura profissional no relatório</label>
@@ -261,12 +286,15 @@ export function AssessmentWorkspace({patientId,clinicId,onClose}: {patientId:str
         <footer className="av-assessment-actions">
           {!draft.finalizedAt && <>
             <button className="btn btn-secondary" disabled={locked} onClick={()=>void save(false)}>Salvar rascunho</button>
-            <button className="btn btn-primary" disabled={locked || dirty || !ready} onClick={()=>void save(true)}>Finalizar relatório</button>
+            <button className="btn btn-primary" disabled={locked || !ready} onClick={()=>{setError('');setReview(true);setPreview(true);}}>Finalizar relatório</button>
           </>}
           {draft.finalizedAt && <button className="btn btn-secondary" disabled={busy} onClick={()=>void editableCopy()}>Criar cópia editável</button>}
           {!preview && <button className="btn btn-secondary" onClick={()=>setPreview(true)}>Prévia A4</button>}
         </footer>
-        {preview && <AssessmentReport title={draft.title} patient={name} signer={draft.signer} html={draft.report} results={results} onClose={()=>setPreview(false)}/>}
+        {preview && <AssessmentReport key={draft.finalizedAt ?? 'draft'} title={draft.title} patient={name}
+          signer={review?signer:draft.signer} appearance={draft.appearance} html={draft.report} results={results}
+          onClose={closePreview} onSign={review?print=>void signReport(print):undefined} busy={busy}
+          autoPrint={autoPrint} actionError={error}/>}
       </>}
     </>}
   </div>;

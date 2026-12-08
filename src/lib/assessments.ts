@@ -7,8 +7,17 @@ export type Application = {
 };
 export type AssessmentSummary = {id:string; title:string; revision:number; finalizedAt:string|null; deletedAt?:string|null; updatedAt:string};
 export type ReportResult = Pick<Application, 'instrument' | 'informant' | 'date' | 'rule'> & {title:string; rows:ScoreRow[]};
+export type ReportAppearance = {
+  header:string; footer:string; accent:string; alignment:'left'|'center';
+  showBrand:boolean; letterhead:string; signatureImage:string;
+  top:number; bottom:number; left:number; right:number;
+};
+export const defaultReportAppearance:ReportAppearance = {
+  header:'',footer:'',accent:'#0879ac',alignment:'left',showBrand:true,letterhead:'',signatureImage:'',
+  top:18,bottom:18,left:17,right:17,
+};
 export type ReportSigner = {name:string; registry:string};
-export type Assessment = AssessmentSummary & { applications:Application[]; report:string; signer?:ReportSigner|null; results?:Record<string,ReportResult> };
+export type Assessment = AssessmentSummary & { applications:Application[]; report:string; appearance?:ReportAppearance; signer?:ReportSigner|null; results?:Record<string,ReportResult> };
 export const instruments = {
   scaredParent:{label:'SCARED · Pais / cuidadores',size:41},
   dass21:{label:'DASS-21',size:21},

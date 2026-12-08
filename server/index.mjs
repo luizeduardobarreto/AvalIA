@@ -82,6 +82,8 @@ export function createApp({
   app.use("/api/admin/anexos", express.json({ limit: "12mb" }));
   app.use("/api/admin/midia", express.json({ limit: "8mb" }));
 
+  app.use(/^\/api\/admin\/patients\/[^/]+\/assessments(?:\/|$)/, express.json({ limit: "4mb" }));
+
   // So JSON: sem parser de formulario, um <form> de outro site nao consegue postar na API.
   app.use(
     express.json({

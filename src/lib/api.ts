@@ -1,4 +1,4 @@
-import type { Assessment, AssessmentSummary, ReportSigner } from "./assessments";
+import type { Assessment, AssessmentSummary, ReportAppearance, ReportSigner } from "./assessments";
 import { readVerComo } from "./ver-como";
 /* ==========================================================================
    AvalIA — Cliente HTTP Tipado (Publico, Auth, Admin, Growth e DATASUS/SUS)
@@ -1997,9 +1997,11 @@ export const api = {
       request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(item.id)}/lifecycle`, {
         method:"POST", body:{action,revision:item.revision}, clinicId,
       }),
+    saveReportAppearance: (id:string, appearance:ReportAppearance, clinicId:string) =>
+      request<{appearance:ReportAppearance}>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/appearance`, {method:"PUT",body:{appearance},clinicId}),
     saveAssessment: (id: string, assessment: Assessment, finalize: boolean, clinicId: string) => request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(assessment.id)}`, {
       method:"PUT", body:{title:assessment.title, applications:assessment.applications.map(({rows,rule,age,...application})=>application),
-        report:assessment.report, includeSigner:!!assessment.signer, revision:assessment.revision, finalize}, clinicId,
+        report:assessment.report, appearance:assessment.appearance, includeSigner:!!assessment.signer, revision:assessment.revision, finalize}, clinicId,
     }),
     getConsultationDraft: (id: string, clinicId: string) => request<{draft: any; revision: number; updatedAt?: string}>(`/api/admin/patients/${encodeURIComponent(id)}/consultation-draft`, {clinicId}),
     saveConsultationDraft: (id: string, draft: unknown, revision: number, clinicId: string) => request<{revision: number; updatedAt: string}>(`/api/admin/patients/${encodeURIComponent(id)}/consultation-draft`, {method: "PUT", body: {draft, revision}, clinicId}),

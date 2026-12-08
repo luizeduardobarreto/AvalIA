@@ -1,14 +1,17 @@
 /// <reference types="vite/client" />
-import {useMemo,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import DOMPurify from 'dompurify';
-import {instruments,type ReportResult,type ReportSigner} from '../lib/assessments';
+import {defaultReportAppearance,instruments,type ReportAppearance,type ReportResult,type ReportSigner} from '../lib/assessments';
 import {ReportResultBlock,type ResultKind} from './ReportResults';
 import reportStyles from '../styles/assessment-document.css?inline';
 
-export function AssessmentReport({title,patient,signer,html,results,onClose}: {
-  title:string;patient:string;signer?:ReportSigner|null;html:string;results:Record<string,ReportResult>;onClose:()=>void;
+export function AssessmentReport({title,patient,signer,appearance=defaultReportAppearance,html,results,onClose,onSign,busy,autoPrint,actionError}: {
+  title:string;patient:string;signer?:ReportSigner|null;appearance?:ReportAppearance;html:string;results:Record<string,ReportResult>;onClose:()=>void;
+  onSign?:(print:boolean)=>void;busy?:boolean;autoPrint?:boolean;actionError?:string;
 }) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const lastPrinted=useRef(false);
   const frame=useRef<HTMLIFrameElement>(null);
   const [ready,setReady]=useState(false);
   const [error,setError]=useState('');
@@ -24,20 +27,31 @@ export function AssessmentReport({title,patient,signer,html,results,onClose}: {
       block.innerHTML=renderToStaticMarkup(<ReportResultBlock result={result} kind={kind}/>);
       element.replaceWith(block.content);
     }
-    const intro=renderToStaticMarkup(<header className="av-document-header">
-      <div><h1>{title}</h1><p>Paciente: {patient}</p><small>Ambiente de testes</small></div>
-      <div className="av-document-brand" role="img" aria-label="AvalIA">
-        <img src="/avalia-symbol.webp" alt=""/>
-        <img src="/avalia-wordmark.webp" alt=""/>
-      </div>
+    const {header,footer,accent,alignment,showBrand,letterhead,signatureImage,top,bottom,left,right}=appearance;
+    const intro=renderToStaticMarkup(<header className={`av-document-header ${alignment==='center'?'av-document-centered':''}`}>
+      <div>{header && <strong className="av-document-custom-header">{header}</strong>}
+        <h1>{title}</h1><p>Paciente: {patient}</p><small>Ambiente de testes</small></div>
+      {showBrand && <div className="av-document-brand" role="img" aria-label="AvalIA">
+        <img src="/avalia-symbol.webp" alt=""/><img src="/avalia-wordmark.webp" alt=""/>
+      </div>}
     </header>);
-    const main=document.createElement('article');
-    main.append(body);
-    const signature = signer ? renderToStaticMarkup(<footer className="av-document-signer">
+    const signature = signer ? renderToStaticMarkup(<section className="av-document-signer">
+      {signatureImage && <img src={signatureImage} alt="Imagem da assinatura profissional"/>}
       <strong>{signer.name}</strong><span>{signer.registry}</span>
-    </footer>) : '';
-    return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"><title>Relatório de avaliação</title><style>${reportStyles}</style><body><main>${intro}${main.outerHTML}${signature}</main></body></html>`;
-  },[title,patient,signer,html,results]);
+    </section>) : '';
+    const footerMarkup=footer ? renderToStaticMarkup(<footer className="av-document-footer">{footer}</footer>) : '';
+    const background=letterhead ? renderToStaticMarkup(<img className="av-letterhead" src={letterhead} alt=""/>) : '';
+    const sections = [document.createElement('article')];
+    for (const child of Array.from(body.childNodes)) {
+      if (child instanceof HTMLElement && child.matches('hr[data-page-break]')) sections.push(document.createElement('article'));
+      else sections.at(-1)!.append(child);
+    }
+    const sheets=sections.map((article,i)=>`<section class="av-document-sheet">${background}${i===0?intro:''}${article.outerHTML}${i===sections.length-1?signature+footerMarkup:''}</section>`).join('');
+    const layout=`:root {--paper-top:${top}mm;--paper-right:${right}mm;--paper-bottom:${bottom}mm;--paper-left:${left}mm;--paper-accent:${accent};}`;
+    return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"><title>Relatório de avaliação</title><style>${reportStyles}${layout}</style><body>${background}<main>${sheets}</main></body></html>`;
+  },[title,patient,signer,appearance,html,results]);
+
+  useEffect(()=>{dialog.current?.showModal();},[]);
 
   async function print() {
     const document=frame.current?.contentDocument;
@@ -50,14 +64,31 @@ export function AssessmentReport({title,patient,signer,html,results,onClose}: {
     target.print();
   }
 
-  return <section className="panel av-report-preview">
-    <header className="av-assessment-actions"><h2>Prévia para impressão · A4</h2>
-      <button className="btn btn-secondary" onClick={onClose}>Fechar prévia</button>
-      <button className="btn btn-primary" disabled={!ready} onClick={()=>void print()}>Imprimir / salvar PDF</button>
-    </header>
-    {error && <p role="alert">{error}</p>}
-    <iframe ref={frame} title="Prévia do relatório em A4" sandbox="allow-same-origin allow-modals" srcDoc={srcDoc} onLoad={()=>setReady(true)}/>
-  </section>;
+  useEffect(()=>{
+    if (autoPrint && ready && !lastPrinted.current) {
+      lastPrinted.current=true;
+      void print();
+    }
+  },[autoPrint,ready]);
+
+  return <dialog ref={dialog} className="av-report-dialog" aria-label="Prévia para impressão"
+    onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
+    <section className="panel av-report-preview">
+      <header><h2>Prévia para impressão · A4</h2></header>
+      {(error || actionError) && <p role="alert">{error || actionError}</p>}
+      <iframe ref={frame} title="Prévia do relatório em A4" sandbox="allow-same-origin allow-modals" srcDoc={srcDoc} onLoad={()=>setReady(true)}/>
+      <footer className="av-preview-actions">
+        <button className="btn btn-secondary" disabled={busy} onClick={onClose}>{onSign?'Continuar editando':'Fechar prévia'}</button>
+        <div className="av-assessment-actions">
+          {onSign ? <>
+            <button className="btn btn-primary" disabled={busy || !ready || !signer} onClick={()=>onSign(false)}>Assinar e fechar</button>
+            <button className="btn btn-primary" disabled={busy || !ready || !signer} onClick={()=>onSign(true)}>Assinar e imprimir</button>
+          </> : <button className="btn btn-primary" disabled={!ready} onClick={()=>void print()}>Imprimir / salvar PDF</button>}
+        </div>
+        {onSign && !signer && <p role="status">Preencha o nome e o registro no conselho em Meu perfil para assinar.</p>}
+      </footer>
+    </section>
+  </dialog>;
 }
 
 export function resultLabel(result:ReportResult) {

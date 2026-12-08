@@ -8,6 +8,20 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const resultKey = /^[0-9a-f-]{36}:[0-9a-f-]{36}:\d{1,10}$/i;
 const resultKinds = ['table','chart'];
 const image = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+function reportAppearance(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Aparência do relatório inválida.');
+  const {header,footer,accent,alignment,showBrand,letterhead,signatureImage,top,bottom,left,right} = raw;
+  if ([header,footer].some(value=>typeof value!=='string' || value.length>240)
+      || typeof accent!=='string' || !/^#[0-9a-f]{6}$/i.test(accent)
+      || !['left','center'].includes(alignment) || typeof showBrand!=='boolean'
+      || [top,bottom,left,right].some(value=>!Number.isInteger(value) || value<8 || value>45)
+      || [[letterhead,1_400_050],[signatureImage,280_050]].some(([value,limit])=>
+        typeof value!=='string' || value.length>limit || (value && !image.test(value)))) {
+    throw Error('Revise o texto, as margens e os arquivos da aparência do relatório.');
+  }
+  return {header,footer,accent,alignment,showBrand,letterhead,signatureImage,top,bottom,left,right};
+}
+
 const rules = {scaredParent:'SCARED · Birmaher et al., versão para pais (University of Pittsburgh)',dass21:'DASS-21 · Vignola e Tucci 2014, tabela 2', family:'DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26', school:'DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26'};
 
 function ageAt(birth, date) {
@@ -65,6 +79,9 @@ export function installAssessments(router, db) {
       assessment_id TEXT NOT NULL REFERENCES clinical_assessments(id) ON DELETE CASCADE,
       revision INTEGER NOT NULL, payload TEXT NOT NULL, finalized_at TEXT NOT NULL,
       PRIMARY KEY (assessment_id,revision));
+    CREATE TABLE IF NOT EXISTS assessment_report_defaults (
+      clinic_id TEXT NOT NULL, user_id TEXT NOT NULL, appearance TEXT NOT NULL,
+      PRIMARY KEY (clinic_id,user_id));
     CREATE INDEX IF NOT EXISTS idx_clinical_assessments_patient ON clinical_assessments(clinic_id,patient_id,user_id,updated_at);`);
   if (!db.prepare('PRAGMA table_info(clinical_assessments)').all().some(column=>column.name==='deleted_at')) {
     db.exec('ALTER TABLE clinical_assessments ADD COLUMN deleted_at TEXT');
@@ -119,6 +136,14 @@ export function installAssessments(router, db) {
     } else return res.status(409).json({error:'A ação não está disponível para o estado atual da avaliação.'});
     res.json(view(find.get(...key(req),row.id)));
   });
+  router.put(path+'/appearance',(req,res) => {
+    try {
+      const appearance = reportAppearance(req.body?.appearance);
+      db.prepare(`INSERT INTO assessment_report_defaults VALUES(?,?,?) ON CONFLICT(clinic_id,user_id)
+        DO UPDATE SET appearance=excluded.appearance`).run(req.clinic.id,req.user.id,JSON.stringify(appearance));
+      res.json({appearance});
+    } catch (error) {return res.status(400).json({error:error.message});}
+  });
   router.get(path+'/:assessmentId',(req,res) => {
     const row = visible(...key(req),req.params.assessmentId);
     return row ? res.json(view(row)) : res.status(404).json({error:'Avaliação não encontrada.'});
@@ -127,6 +152,9 @@ export function installAssessments(router, db) {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     let payload = {title:'Nova avaliação',applications:[],report:''};
+    const defaults = db.prepare('SELECT appearance FROM assessment_report_defaults WHERE clinic_id=? AND user_id=?')
+      .get(req.clinic.id,req.user.id);
+    if (defaults) payload.appearance = JSON.parse(defaults.appearance);
     if (req.body?.copyFrom) {
       const original = visible(...key(req),String(req.body.copyFrom));
       if (!original?.finalized_at) return res.status(404).json({error:'Relatório finalizado não encontrado.'});
@@ -163,6 +191,8 @@ export function installAssessments(router, db) {
         const {instrument,date,informant,rows,rule} = app;
         return {instrument,date,informant,rows,rule,title:sourcePayload.title};
       });
+      if (req.body.appearance !== undefined) payload.appearance = reportAppearance(req.body.appearance);
+      else if (previous.appearance) payload.appearance = previous.appearance;
     }
     catch (error) { return res.status(400).json({error:error.message}); }
     const includeSigner = req.body.includeSigner ?? Boolean(JSON.parse(row.payload).signer);

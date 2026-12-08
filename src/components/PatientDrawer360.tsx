@@ -60,7 +60,6 @@ interface PatientDetailPayload {
     medications?: string;
     bloodType?: string;
     chiefComplaint?: string;
-    triage?: Record<string, unknown>;
     tags?: string[];
     notes?: string;
     whatsappUrl?: string;
@@ -70,8 +69,6 @@ interface PatientDetailPayload {
     id: string;
     startsAt: string;
     status: string;
-    risk?: string;
-    escuta?: import("../lib/api").Escuta;
     serviceTitle?: string;
     professionalName?: string;
     priceCents?: number;
@@ -489,7 +486,7 @@ export const PatientDrawer360: React.FC<{
               className={`p360-tab${tab === "resumo" ? " is-active" : ""}`}
               onClick={() => requestTab("resumo")}
             >
-              {clinical ? "Cadastro & Triagem" : "Cadastro"}
+              Cadastro
             </button>
             {clinical && (
               <button
@@ -583,7 +580,6 @@ export const PatientDrawer360: React.FC<{
                     medications={patient.medications}
                     bloodType={patient.bloodType}
                     notes={data?.notes || []}
-                    appointments={(data?.appointments || []) as never}
                     onOpenTab={(t) => setTab(t)}
                     canEditProblems={canProblems}
                   />
@@ -692,25 +688,10 @@ export const PatientDrawer360: React.FC<{
 
                     {!clinical && (
                       <p className="ex-privacy">
-                        Alergias, queixa, triagem e prontuário ficam com a equipe clínica. A recepção cuida do cadastro.
+                        Alergias, queixa e prontuário ficam com a equipe clínica. A recepção cuida do cadastro.
                       </p>
                     )}
 
-                    {clinical && patient?.triage && Object.keys(patient.triage).length > 0 && (
-                      <div className="p360-triage-box">
-                        <div className="p360-section-title" style={{ marginBottom: 8 }}>
-                          Pré-Triagem Digital Preenchida
-                        </div>
-                        <div className="p360-triage-grid">
-                          {Object.entries(patient.triage).map(([k, v]) => (
-                            <div key={k}>
-                              <span className="p360-triage-key">{k}: </span>
-                              <span>{String(v)}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
                   </form>
                 )}
 

@@ -20,16 +20,6 @@ export interface FolhaNote {
   bodyMarks?: BodyMark[];
 }
 
-export interface FolhaAppointment {
-  id: string;
-  startsAt: string;
-  status: string;
-  escuta?: Escuta;
-  risk?: string;
-  professional?: { name?: string };
-  professionalName?: string;
-}
-
 export const RISK_LABEL: Record<string, string> = {
   vermelho: "Emergência",
   amarelo: "Prioridade",
@@ -63,7 +53,7 @@ export function escutaPartes(e: Escuta): Array<[string, string]> {
 
 /**
  * Folha de rosto: o resumo que o profissional ve antes de atender.
- * Alergias, problemas ativos (CIDs), remedios, ultima escuta, exames, regioes do corpo e ultimos atendimentos.
+ * Alergias, problemas ativos (CIDs), remedios, exames, regioes do corpo e ultimos atendimentos.
  */
 export const FolhaDeRosto: React.FC<{
   patientId: string;
@@ -71,11 +61,10 @@ export const FolhaDeRosto: React.FC<{
   medications?: string;
   bloodType?: string;
   notes: FolhaNote[];
-  appointments: FolhaAppointment[];
   onOpenTab: (tab: "prontuario" | "exames") => void;
   /** Quem atende marca resolvido/voltou; enfermagem só vê. */
   canEditProblems?: boolean;
-}> = ({ patientId, allergies, medications, bloodType, notes, appointments, onOpenTab, canEditProblems = false }) => {
+}> = ({ patientId, allergies, medications, bloodType, notes, onOpenTab, canEditProblems = false }) => {
   const [exams, setExams] = useState<Exame[]>([]);
   useEffect(() => {
     api.fila
@@ -99,13 +88,6 @@ export const FolhaDeRosto: React.FC<{
     }
     return out.slice(0, 8);
   }, [sorted]);
-
-  const ultimaEscuta = useMemo(() => {
-    const withEscuta = appointments
-      .filter((a) => a.escuta && Object.keys(a.escuta).length > 0 && escutaPartes(a.escuta).length + (a.escuta.queixa ? 1 : 0) > 0)
-      .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
-    return withEscuta[0] || null;
-  }, [appointments]);
 
   const regioes = useMemo(() => {
     const map = new Map<string, BodyMark & { date: string; times: number }>();
@@ -163,32 +145,6 @@ export const FolhaDeRosto: React.FC<{
               </li>
             ))}
           </ul>
-        )}
-      </section>
-
-      <section className="fr-card">
-        <header>
-          <ClinicIcon name="thermometer" tone="agua" size={34} /> Última escuta inicial
-          {ultimaEscuta?.risk && <span className={`fr-risk r-${ultimaEscuta.risk}`}>{RISK_LABEL[ultimaEscuta.risk]}</span>}
-        </header>
-        {!ultimaEscuta?.escuta ? (
-          <p className="fr-empty">Sem sinais vitais registrados.</p>
-        ) : (
-          <>
-            <div className="fr-vitals">
-              {escutaPartes(ultimaEscuta.escuta).map(([k, v]) => (
-                <div key={k} className="fr-vital">
-                  <span>{k}</span>
-                  <strong>{v}</strong>
-                </div>
-              ))}
-            </div>
-            {ultimaEscuta.escuta.queixa && <p className="fr-sub">“{ultimaEscuta.escuta.queixa}”</p>}
-            <p className="fr-meta-line">
-              {dataCurta(ultimaEscuta.startsAt)}
-              {ultimaEscuta.escuta.por ? ` · ${ultimaEscuta.escuta.por}` : ""}
-            </p>
-          </>
         )}
       </section>
 

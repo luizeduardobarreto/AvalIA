@@ -250,7 +250,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   className="input"
                   type="text"
                   autoComplete="name"
-                  placeholder="Ex.: Dra. Helena Vilar"
+                  placeholder="Seu nome completo"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required

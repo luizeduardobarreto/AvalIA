@@ -21,7 +21,6 @@ import {
   Save,
   Stethoscope,
   Trash2,
-  UserRound,
   Wallet,
   X,
 } from "lucide-react";
@@ -435,7 +434,6 @@ export const PatientDrawer360: React.FC<{
             <div className="p360-head-stack">
               <div className="p360-head-top">
                 <div className="p360-patient-identity">
-                  <span className="p360-patient-mark" aria-hidden="true"><UserRound size={23}/></span>
                   <div className="p360-title-wrap">
                     <h2 className="p360-name">{patient?.name || "Carregando ficha…"}</h2>
                     <div className="p360-contact-line">
@@ -471,7 +469,7 @@ export const PatientDrawer360: React.FC<{
                     </>
                   )}
 
-                  {patient.whatsappUrl && (
+                  {isGestao && patient.whatsappUrl && (
                     <a
                       href={patient.whatsappUrl}
                       target="_blank"

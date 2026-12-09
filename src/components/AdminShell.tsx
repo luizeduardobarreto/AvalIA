@@ -4,7 +4,6 @@ import {
   Activity,
   Building2,
   CalendarClock,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -46,7 +45,7 @@ interface AdminShellProps {
   section: AdminSection;
   user: AuthUser;
   clinic: ClinicBrief | null;
-  professionalName?: string;
+  professional?: {name:string; role?:string; registry?:string; avatarUrl?:string};
   clinics: ClinicBrief[];
   theme: "light" | "dark";
   badges?: AdminShellBadges;
@@ -56,7 +55,6 @@ interface AdminShellProps {
   /** Espaco de trabalho atual (Recepcao, Enfermagem, Consultorio, Gestao) e os acessos da pessoa. */
   space: Access;
   accesses: Access[];
-  onSpaceChange: (space: Access) => void;
   children: React.ReactNode;
 }
 
@@ -70,6 +68,7 @@ interface NavDef {
 
 const ALL_NAV_ITEMS: NavDef[] = [
  { id: "dashboard", label: "Início", shortDesc: "Avaliações, pendências e calendário", group: "operacao", icon: ClipboardList },
+ { id: "avaliacoes", label: "Avaliações", shortDesc: "Formulários, relatórios e modelos", group: "operacao", icon: ClipboardList },
  { id: "pacientes", label: "Pacientes", shortDesc: "Cadastro e prontuário", group: "pacientes", icon: Contact },
  { id: "atendimentos", label: "Consultas", shortDesc: "Iniciar ou continuar um atendimento", group: "operacao", icon: Stethoscope },
  { id: "configuracoes", label: "Equipe e acessos", shortDesc: "Profissionais e permissões", group: "sistema", icon: Settings },
@@ -89,12 +88,7 @@ const MINI_STORAGE_KEY = "pulso_sidebar_mini";
 
 type CmdHit = { id: string; group: string; label: string; sub: string; run: () => void };
 
-// Rótulos de apresentação para as duas clínicas herdadas da demonstração.
-function exampleClinicLabel(id?: string): string | undefined {
-  if (id === "cli_helena") return "Ambiente de avaliação";
-  if (id === "cli_odontoprime") return "Ambiente de avaliação 2";
-  return undefined;
-}
+const exampleClinicIds = new Set(["cli_helena", "cli_odontoprime"]);
 
 function getInitials(name: string): string {
   const parts = String(name || "P")
@@ -109,7 +103,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   section,
   user,
   clinic,
-  professionalName,
+  professional,
   clinics,
   theme,
   badges,
@@ -118,19 +112,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   onLogout,
   space,
   accesses,
-  onSpaceChange,
   children,
 }) => {
-  const spaceDef = SPACES[space] || SPACES.gestao;
-  // Telão é coisa da recepção e da gestão; quem atende não precisa do botão.
   const tvOk = space === "gestao" || space === "recepcao";
-  const quemAtende = space === "profissional" || space === "enfermagem";
-  // Fora da gestao, o menu segue a ordem do espaco (o que a equipe mais usa vem primeiro).
-  const NAV_ITEMS = (
-    space === "gestao"
-      ? ALL_NAV_ITEMS.filter((i) => spaceDef.sections.includes(i.id))
-      : spaceDef.sections.map((id) => ALL_NAV_ITEMS.find((i) => i.id === id)).filter((i): i is NavDef => Boolean(i))
-  ).map((i) => (quemAtende && i.id === "agenda" ? { ...i, label: space === "profissional" ? "Minha agenda" : "Agenda do dia" } : i));
+  const NAV_ITEMS = ALL_NAV_ITEMS.filter(item=>accesses.some(access=>SPACES[access].sections.includes(item.id)));
   const [mini, setMini] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(MINI_STORAGE_KEY) === "1";
@@ -179,15 +164,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({
     }
   }, [cmdOpen]);
 
-  const exampleLabel = exampleClinicLabel(clinic?.id);
-  const clinicLabel = exampleLabel || clinic?.name || "Clínica";
-  const accountName = user.id === "usr_admin" && user.name === "Dra. Helena Vilar"
-    ? "Conta de demonstração"
-    : user.name;
-  const identityName = exampleLabel ? clinicLabel : (professionalName || clinicLabel);
-  const identitySubtitle = exampleLabel ? "Ambiente de testes"
-    : professionalName ? clinic?.name : (clinic?.specialty || user.email);
-  const clinicLogo = exampleLabel ? undefined : clinic?.logoUrl;
+  const identityName = professional?.name || (user.id === "usr_admin" && user.name === "Dra. Helena Vilar"
+    ? "Conta de demonstração" : user.name);
+  const identitySubtitle = professional?.registry || professional?.role || user.email;
+  const photo = [user.avatarUrl, professional?.avatarUrl].find(url=>url?.startsWith("/midia/"));
   const activeNav = NAV_ITEMS.find((item) => item.id === section) || NAV_ITEMS[0];
 
   // Busca de verdade: pacientes e, para quem atende, CID e procedimento SUS.
@@ -242,12 +222,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({
       });
     }
 
-    for (const c of clinics) {
+    for (const c of clinics.filter(item=>item.id!==clinic?.id && !exampleClinicIds.has(item.id))) {
       list.push({
         id: `clinic-${c.id}`,
         group: "Clínica",
-        label: exampleClinicLabel(c.id) || c.name,
-        sub: exampleClinicLabel(c.id) ? "Ambiente de testes" : `${c.specialty}${c.city ? ` · ${c.city}` : ""}`,
+        label: c.name,
+        sub: `${c.specialty}${c.city ? ` · ${c.city}` : ""}`,
         run: () => onSelectClinic(c.id),
       });
     }
@@ -271,7 +251,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
       ),
       ...remoteHits,
     ];
-  }, [clinics, cmdQuery, onSelectClinic, onToggleTheme, theme, space, remoteHits]);
+  }, [clinics, clinic?.id, cmdQuery, onSelectClinic, onToggleTheme, theme, space, remoteHits]);
 
   useEffect(() => {
     setCmdIndex(0);
@@ -344,31 +324,15 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             </button>
           </div>
 
-          <label className="px-clinic" title={clinicLabel}>
-            <span className={`px-clinic-avatar${clinicLogo ? " has-logo" : ""}`} aria-hidden="true">
-              {clinicLogo ? <img src={clinicLogo} alt="" /> : getInitials(identityName)}
+          <div className="px-clinic px-profile-identity" title={identityName}>
+            <span className="px-clinic-avatar" aria-hidden="true">
+              {photo ? <img src={photo} alt="" /> : getInitials(identityName)}
             </span>
-            {!mini && (
-              <span className="px-clinic-meta">
-                <span className="px-clinic-name">{identityName}</span>
-                <span className="px-clinic-sub">{identitySubtitle}</span>
-              </span>
-            )}
-            {!mini && clinics.length > 1 && <ChevronDown size={15} className="px-clinic-chev" aria-hidden="true" />}
-            <select
-              className="px-clinic-select"
-              aria-label="Selecionar clínica ativa"
-              value={clinic?.id || ""}
-              onChange={(e) => onSelectClinic(e.target.value)}
-              disabled={clinics.length < 2}
-            >
-              {clinics.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {exampleClinicLabel(c.id) || c.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            {!mini && <span className="px-clinic-meta">
+              <span className="px-clinic-name">{identityName}</span>
+              <span className="px-clinic-sub">{identitySubtitle}</span>
+            </span>}
+          </div>
 
           <button
             type="button"
@@ -389,46 +353,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               </>
             )}
           </button>
-
-          {accesses.length > 1 && (
-            <div className={`px-spaces${mini ? " is-mini" : ""}`} role="radiogroup" aria-label="Espaço de trabalho">
-              {accesses.map((a) => {
-                const def = SPACES[a];
-                const on = a === space;
-                return (
-                  <button
-                    key={a}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    className={`px-space c-${def.color}${on ? " is-on" : ""}`}
-                    title={`${def.label}: ${def.hint}`}
-                    onClick={() => {
-                      onSpaceChange(a);
-                      setMobileOpen(false);
-                    }}
-                  >
-                    <span className="px-space-dot" aria-hidden="true" />
-                    {!mini && <span>{def.label}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          {accesses.length === 1 && !mini && (
-            <div className={`px-space-tag c-${spaceDef.color}`}>
-              <span className="px-space-dot" aria-hidden="true" />
-              {spaceDef.label}
-            </div>
-          )}
-          {!mini && (
-            <div className="px-user" title={user.email}>
-              {user.avatarUrl ? <img className="px-user-photo" src={user.avatarUrl} alt="" /> : null}
-              <span>
-                Entrou como <strong>{accountName}</strong>
-              </span>
-            </div>
-          )}
 
           <nav className="fx-nav" aria-label="Módulos do painel">
             {groups.map((grp) => (

@@ -1,3 +1,4 @@
+import { dataPath } from './data-paths.mjs';
 import { installPublicAssessmentForms } from './assessments.mjs';
 import { createMidiaRouter, createMidiaStatic, ensureMidiaSchema } from "./midia.mjs";
 import { createGestaoRouter } from "./routes-gestao.mjs";
@@ -18,6 +19,7 @@ import { createWhatsAppService } from "./whatsapp.mjs";
 import { createAiService } from "./ai.mjs";
 import { createAtendimentoService } from "./atendimento.mjs";
 import { seedDatabase } from "./seed.mjs";
+import { archiveDemoProfessionals } from "./demo-professionals.mjs";
 import { createPrimeiroAcessoRouter, ensurePrimeiroAcessoSchema } from "./primeiro-acesso.mjs";
 import {
   buildAllowedOrigins,
@@ -44,21 +46,20 @@ export function createApp({
   rateLimiter = createRateLimiter(),
   silent = false,
   whatsappDir = undefined,
-  examesDir = process.env.PULSO_EXAMES_DIR || path.join(PROJECT_ROOT, "data", "exames"),
-  midiaDir = process.env.PULSO_MIDIA_DIR || path.join(PROJECT_ROOT, "data", "midia"),
+  examesDir = process.env.PULSO_EXAMES_DIR || dataPath("exames"),
+  midiaDir = process.env.PULSO_MIDIA_DIR || dataPath("midia"),
 } = {}) {
   const db = providedDb || (dbPath ? openDatabase(dbPath) : getDb());
-  if (autoSeed) {
-    // A clinica de exemplo sempre e criada; o login demo (senha publica) so no modo demo.
-    seedDatabase(db, { withDemoUser: isDemoEnabled() });
-  }
+  const demoEnabled = isDemoEnabled();
+  if (autoSeed && demoEnabled) seedDatabase(db);
+  if (!demoEnabled) archiveDemoProfessionals(db);
   backfillClinicMembers(db);
   ensurePrimeiroAcessoSchema(db);
   ensureMidiaSchema(db);
   hardenInstallation(db, { log: silent ? {} : console });
   const wa = createWhatsAppService(db, { ...(whatsappDir ? { dataDir: whatsappDir } : {}), log: silent ? {} : console });
-  const ai = createAiService(db, wa, { log: silent ? {} : console });
-  const team = createAtendimentoService(db, wa, { ai });
+  const ai = createAiService(db, wa, { log: silent ? {} : console, enableHooks: false });
+  const team = createAtendimentoService(db, wa, { useRules: false });
 
   const app = express();
   app.disable("x-powered-by");
@@ -114,7 +115,7 @@ export function createApp({
   app.use("/api/admin", createClinicalRedactor());
   app.use(
     "/api/admin",
-    createFilaRouter(db, { requireAuth: createRequireAuth(db), activeClinic: createActiveClinicMiddleware(db), examesDir, ai }),
+    createFilaRouter(db, { requireAuth: createRequireAuth(db), activeClinic: createActiveClinicMiddleware(db), examesDir }),
   );
   app.use("/api/admin/primeiro-acesso", createPrimeiroAcessoRouter(db));
   app.use("/api/admin/whatsapp", createWhatsAppAdminRouter(db, wa, ai, team));

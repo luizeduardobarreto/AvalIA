@@ -697,7 +697,7 @@ export function createAdminRouter(db) {
     const clinics = listClinicsForUser(db, req.user.id);
 
     const professionals = db
-      .prepare("SELECT * FROM professionals WHERE clinic_id = ? ORDER BY active DESC, created_at ASC")
+      .prepare("SELECT * FROM professionals WHERE clinic_id = ? AND active = 1 ORDER BY created_at ASC")
       .all(clinic.id)
       .map(formatProfessional);
 

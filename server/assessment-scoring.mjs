@@ -1,3 +1,5 @@
+import {scoreAdditionalAssessment} from './additional-assessment-scoring.mjs';
+
 const dassGroups = [
   ['Depressão', [3,5,10,13,16,17,21], [9,13,20,27]],
   ['Ansiedade', [2,4,7,9,15,19,20], [7,9,14,19]],
@@ -36,6 +38,7 @@ export function scoreAssessmentApplication({instrument, answers, age, normSex}) 
       row(label, items, items.length * 2, sum,
         score => score >= cutoff ? 'Atinge o limiar de rastreio' : 'Abaixo do limiar de rastreio'));
   }
+  if (instrument!=='family' && instrument!=='school') return scoreAdditionalAssessment(instrument,answers);
   const band = age >= 5 && age <= 13 ? Math.floor((age - 5) / 3) : -1;
   const table = age !== null && band >= 0 && normSex ? norms[instrument][band] : null;
   const cutoff = i => table?.[(normSex === 'F' ? 2 : 0) + i];

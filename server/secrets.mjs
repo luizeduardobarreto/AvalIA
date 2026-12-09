@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { dataPath } from "./data-paths.mjs";
 
 /**
  * Cofre de segredos: criptografa credenciais (token da Meta, chave de gateway) com AES-256-GCM
@@ -11,8 +11,6 @@ import { fileURLToPath } from "node:url";
  * data/.pulso-secret.key gerado na primeira execucao (permissao 600). Em producao prefira
  * a variavel de ambiente e guarde-a fora do backup do banco.
  */
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_KEY_FILE = path.resolve(__dirname, "..", "data", ".pulso-secret.key");
 const PREFIX = "enc1:";
 
 let cachedKey = null;
@@ -31,7 +29,7 @@ function getKey() {
     cachedKey = parseKey(process.env.PULSO_SECRET_KEY);
     return cachedKey;
   }
-  const file = process.env.PULSO_SECRET_KEY_FILE || DEFAULT_KEY_FILE;
+  const file = process.env.PULSO_SECRET_KEY_FILE || dataPath(".pulso-secret.key");
   if (fs.existsSync(file)) {
     cachedKey = parseKey(fs.readFileSync(file, "utf8"));
     return cachedKey;

@@ -108,6 +108,12 @@ try {
    revision=invite.data.assessment.revision;
    const {token,formId}=invite.data;
    assert.ok(!JSON.stringify(invite.data.assessment).includes(token));
+   const linkPath=remoteItem+'/forms/'+formId+'/link';
+   assert.equal((await call(linkPath,'GET',undefined,H)).data.token,token);
+   const center=await call('/api/admin/assessment-center?q=Paciente%20de%20teste&filter=draft','GET',undefined,H);
+   assert.equal(center.data.items.find(item=>item.id===remoteDraft.data.id).status,'waiting');
+   assert.equal(center.data.items.find(item=>item.id===remoteDraft.data.id).pending,1);
+
    const credential={token,birthDate:'2000-01-02'};
    const denied=await call(publicForm+'/open','POST',{...credential,birthDate:'2001-01-02'});
    assert.equal(denied.status,403);
@@ -154,6 +160,38 @@ try {
  assert.equal((await call(publicForm+'/open','POST',{token:expired.data.token,birthDate:'2000-01-02'})).status,410);
  // Keep the independent fixture outside of the dashboard's active assessments.
  assert.equal((await call(remoteItem+'/lifecycle','POST',{action:'delete',revision:expired.data.assessment.revision},H)).status,200);
+ // Novos instrumentos: a avaliação manual e o formulário atribuem a mesma cotação.
+ const newAssessment=await call(assessmentUrl,'POST',{},H);
+ const newItem=assessmentUrl+'/'+newAssessment.data.id;
+ let current=newAssessment.data;
+ for (const [instrument,size,value,online,expected] of [
+   ['aq50',50,0,true,24],['catq',25,0,true,55],['snapParent',26,2,true,18],['snapTeacher',26,2,true,18],
+   ['qrshParent',18,2,true,36],['carsBr',15,2,false,30],['ata',23,1,false,23],['ybocs',10,2,false,10],
+   ['bpi01',104,1,false,15],
+ ]) {
+   const form=await call(newItem+'/forms','POST',{instrument,revision:current.revision},H);
+   const answers=Array(size).fill(value);
+   if (online) {
+     assert.equal(form.status,201);
+     const opened=await call(publicForm+'/open','POST',{token:form.data.token,birthDate:'2000-01-02'});
+     assert.equal(opened.data.instrument,instrument);
+     const sent=await call(publicForm+'/submit','POST',{token:form.data.token,birthDate:'2000-01-02',
+       informant:'Informante fictício',answers,context:[]});
+     assert.equal(sent.status,200,JSON.stringify(sent.data));
+     current=(await call(newItem,'GET',undefined,H)).data;
+   } else assert.equal(form.status,400);
+   const application={id:crypto.randomUUID(),instrument,date:'2026-12-08',informant:'Informante fictício',normSex:'',answers};
+   if (instrument==='bpi01') {
+     const invalid={...application,answers:[0,...answers.slice(1)]};
+     assert.equal((await call(newItem,'PUT',{...current,applications:[invalid]},H)).status,400);
+   }
+   const saved=await call(newItem,'PUT',{...current,applications:[application]},H);
+   assert.equal(saved.status,200,JSON.stringify(saved.data));
+   assert.equal(saved.data.applications[0].rows[0].score,expected);
+   if (online) assert.deepEqual(saved.data.applications[0].rows,current.applications.at(-1).rows);
+   current=saved.data;
+ }
+ assert.equal((await call(newItem+'/lifecycle','POST',{action:'delete',revision:current.revision},H)).status,200);
  const profile=await call('/api/admin/me/perfil','PUT',{
    name:'Profissional AvalIA de Teste', professional:{registry:'CRP-SP 06/123456'},
  },H);
@@ -190,6 +228,40 @@ try {
  assert.equal(renamed.status,200);
  assert.deepEqual((await call(assessmentItem,'GET',undefined,H)).data.signer,signer);
  assert.ok(finalized.data.finalizedAt);
+ const targets=await call('/api/admin/assessment-center/patients?q=Paciente%20de%20teste','GET',undefined,H);
+ assert.ok(targets.data.patients.some(item=>item.id===id));
+ const RH={Cookie:reception.cookie,'X-Clinic-Id':ctx.data.clinic.id};
+ assert.equal((await call('/api/admin/assessment-center','GET',undefined,RH)).status,403);
+ const templateUrl='/api/admin/assessment-templates';
+ const model=await call(templateUrl,'POST',{name:'Modelo de teste',report:'<h2>Síntese</h2><p>Texto reutilizável</p><img src="'+image+'">',instruments:['dass21']},H);
+ assert.equal(model.status,201,JSON.stringify(model.data));
+ assert.ok(!model.data.report.includes('<img'));
+ const templateCopy=await call(assessmentUrl,'POST',{templateId:model.data.id},H);
+ assert.equal(templateCopy.status,201);
+ assert.equal(templateCopy.data.title,'Modelo de teste');
+ assert.ok(templateCopy.data.report.includes('Texto reutilizável'));
+ assert.deepEqual(templateCopy.data.applications[0].answers,Array(21).fill(null));
+ assert.equal((await call(templateUrl+'/'+model.data.id,'DELETE',undefined,H)).status,200);
+ assert.equal((await call(assessmentUrl,'POST',{templateId:model.data.id},H)).status,404);
+ const otherPatient=await call('/api/admin/patients','POST',{name:'Destino de cópia de teste',phone:'11998981235'},H);
+ assert.equal(otherPatient.status,201,JSON.stringify(otherPatient.data));
+ const targetUrl='/api/admin/patients/'+otherPatient.data.patient.id+'/assessments';
+ assert.equal((await call(assessmentUrl,'POST',{copyReportFrom:finalized.data.id},H)).status,404);
+ const safeCopy=await call(targetUrl,'POST',{copyReportFrom:finalized.data.id,includeText:false},H);
+ assert.equal(safeCopy.status,201);
+ assert.ok(!safeCopy.data.report.includes('Síntese'));
+ assert.deepEqual(safeCopy.data.applications,[]);
+ assert.deepEqual(safeCopy.data.invitations,[]);
+ assert.equal(safeCopy.data.finalizedAt,null);
+ assert.equal(safeCopy.data.signer,undefined);
+ const textCopy=await call(targetUrl,'POST',{copyReportFrom:finalized.data.id,includeText:true},H);
+ assert.equal(textCopy.status,201);
+ assert.ok(textCopy.data.report.includes('Síntese'));
+ assert.ok(!textCopy.data.report.includes('<img'));
+ assert.equal((await call(targetUrl+'/'+safeCopy.data.id+'/lifecycle','POST',{action:'delete',revision:safeCopy.data.revision},H)).status,200);
+ assert.equal((await call(targetUrl+'/'+textCopy.data.id+'/lifecycle','POST',{action:'delete',revision:textCopy.data.revision},H)).status,200);
+ assert.equal((await call(assessmentUrl+'/'+templateCopy.data.id+'/lifecycle','POST',{action:'delete',revision:templateCopy.data.revision},H)).status,200);
+
  assert.equal(finalized.data.applications[0].chart,true);
  assert.equal(finalized.data.applications[0].table,false);
  assert.equal((await call(assessmentItem,'PUT',finalized.data,H)).status,409);

@@ -10,3 +10,6 @@
 .av-profile-registry .field-label:last-child { grid-column:1 / -1; }
 .av-profile-registry .input { width:100%; min-width:0; }
 .av-profile-signature { display:grid; gap:4px; border-top:1px solid var(--linha); padding-top:10px; overflow-wrap:anywhere; }
+.av-profile-photo { display:flex; gap:12px; align-items:center; }
+.av-profile-photo label, .av-profile-photo input { min-width:0; max-width:100%; }
+.av-profile-photo img { width:48px; height:48px; border-radius:50%; object-fit:cover; flex:none; }

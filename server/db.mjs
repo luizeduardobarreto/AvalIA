@@ -2,10 +2,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
+import { dataPath } from "./data-paths.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const DEFAULT_DB_PATH = path.resolve(__dirname, "..", "data", "pulso.sqlite");
+export const DEFAULT_DB_PATH = dataPath("pulso.sqlite");
 
 let singletonDb = null;
 let singletonPath = null;

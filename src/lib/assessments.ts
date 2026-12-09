@@ -1,4 +1,7 @@
-export type Instrument = 'dass21' | 'scaredParent' | 'family' | 'school';
+import instrumentCatalog from '../../server/instruments.json';
+
+export const instruments = instrumentCatalog;
+export type Instrument = keyof typeof instruments;
 export type ScoreRow = {label:string; score:number|null; max:number; classification:string};
 export type Application = {
   id:string; instrument:Instrument; date:string; informant:string; normSex:string;
@@ -24,12 +27,6 @@ export const defaultReportAppearance:ReportAppearance = {
 export type ReportSigner = {name:string; registry:string};
 export type AssessmentInvite = {id:string; instrument:Instrument; expiresAt:number; receivedAt:string|null; revokedAt:string|null};
 export type Assessment = AssessmentSummary & { applications:Application[]; invitations?:AssessmentInvite[]; report:string; appearance?:ReportAppearance; signer?:ReportSigner|null; results?:Record<string,ReportResult> };
-export const instruments = {
-  scaredParent:{label:'SCARED · Pais / cuidadores',size:41},
-  dass21:{label:'DASS-21',size:21},
-  family:{label:'Barkley · Família',size:41},
-  school:{label:'Barkley · Escola',size:26},
-};
 // Formulário brasileiro: Vignola e Tucci (2014), versão publicada pela UNSW.
 export const dassItems = [
   "Achei difícil me acalmar",
@@ -98,3 +95,15 @@ export const scaredParentItems = [
   "Meu/minha filho(a) fica nervoso(a) quando vai a festas, bailes ou qualquer lugar onde estejam pessoas que ele não conhece bem.",
   "Meu/minha filho(a) é tímido(a)."
 ];
+
+export type AssessmentTemplate = {id:string; name:string; report:string; instruments:Instrument[]};
+export type AssessmentPatient = {id:string; name:string; birthDate?:string|null};
+export type AssessmentCenterItem = Pick<AssessmentSummary,'id'|'title'|'updatedAt'|'finalizedAt'> & {
+  patientId:string; patientName:string; status:'tests'|'waiting'|'report'|'finalized';
+  pending:number; expired:number; received:number;
+};
+export type AssessmentCenter = {items:AssessmentCenterItem[]; page:number; pages:number; responsible:string};
+
+export function assessmentPath(patientId:string, assessmentId:string) {
+  return `/admin/pacientes/${encodeURIComponent(patientId)}/avaliacoes/${encodeURIComponent(assessmentId)}`;
+}

@@ -253,3 +253,9 @@
 .avalia-symbol { display: block; flex: none; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(31, 86, 255, 0.28)); user-select: none; }
 .auth-rail-mark:has(.avalia-symbol) { width: 48px; height: 48px; border-radius: 15px; background: #fff; box-shadow: 0 8px 18px -8px rgba(5, 20, 70, 0.45); }
 .auth-rail-mark .avalia-symbol { width: 36px; height: 36px; filter: none; }
+
+.px-profile-identity { cursor: default; }
+.px-profile-identity .px-clinic-avatar {
+  border-radius: 50%; overflow: hidden; background: var(--rebaixo); color: var(--tinta-1);
+}
+.px-profile-identity .px-clinic-avatar img { object-fit: cover; }

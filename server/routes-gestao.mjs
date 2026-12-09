@@ -517,7 +517,7 @@ export function createGestaoRouter(db) {
   const perfilOf = (req) => {
     const user = db.prepare("SELECT id, name, email, avatar_url, created_at FROM users WHERE id = ?").get(req.user.id);
     const prof = req.professionalId
-      ? db.prepare("SELECT id, name, role, registry, room_name, bio, slot_interval_min, avatar_url FROM professionals WHERE id = ? AND clinic_id = ?").get(req.professionalId, req.clinic.id)
+      ? db.prepare("SELECT id, name, role, registry, room_name, bio, slot_interval_min, avatar_url FROM professionals WHERE id = ? AND clinic_id = ? AND active = 1").get(req.professionalId, req.clinic.id)
       : null;
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const stats = prof

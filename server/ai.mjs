@@ -138,7 +138,7 @@ function allowPrivateAiUrl() {
   return !isProduction();
 }
 
-export function createAiService(db, wa, { log = console, fetchImpl = (...args) => globalThis.fetch(...args) } = {}) {
+export function createAiService(db, wa, { log = console, enableHooks = true, fetchImpl = (...args) => globalThis.fetch(...args) } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS clinic_ai (
       clinic_id TEXT PRIMARY KEY REFERENCES clinics(id) ON DELETE CASCADE,
@@ -897,7 +897,7 @@ ${contexto ? `\nDADOS DESTA CONSULTA (sem identificação do paciente):\n${conte
     return resumoGastosIa(db, clinicId, { dolar: custos.dolar, tetoCents: Math.round((Number(custos.tetoMensalReais) || 0) * 100) });
   }
 
-  wa.setHooks({ onInbound, onHumanReply });
+  if (enableHooks) wa.setHooks({ onInbound, onHumanReply });
 
   return {
     getSettings,

@@ -1,3 +1,4 @@
+import {aqItems,ataAreas,carsAreas,catItems,qrshParentItems,snapItems} from './additionalAssessmentItems';
 import {dassItems, scaredParentItems, type Instrument} from './assessments';
 
 // Formulários fornecidos: Barkley e Murphy, pp. 82–88. Ordem pela posição na ficha.
@@ -89,7 +90,7 @@ const schoolImpact = [
 ];
 
 export const formContextLabels: Record<Instrument,string[]> = {
-  dass21:[],
+  dass21:[], aq50:[], catq:[], snapParent:[], snapTeacher:[], qrshParent:[], carsBr:[], ata:[], ybocs:[], bpi01:[],
   scaredParent:['Relação com a criança','Escolaridade','Curso ou série','Tipo de instituição'],
   family:['Relação com a criança','Idade em que percebeu os primeiros problemas',...familyImpact,
     'Item 13 de conduta — idade de início','Item 14 de conduta — número de vezes','Item 15 de conduta — idade de início'],
@@ -105,6 +106,34 @@ const barkley = (items:string[],impact:string[],family:boolean):Section[] => [
 ];
 
 export const formSections:Record<Instrument,Section[]> = {
+  aq50:[{title:'Autorrelato',instructions:'Indique em que medida concorda com cada afirmação.',items:aqItems,start:0,
+    choices:['Concordo totalmente','Concordo ligeiramente','Discordo ligeiramente','Discordo totalmente']}],
+  catq:[{title:'Interações sociais',instructions:'Escolha a resposta que melhor descreve suas experiências durante as interações sociais.',items:catItems,start:0,
+    choices:['Discordo fortemente','Discordo','Discordo parcialmente','Nem concordo nem discordo','Concordo parcialmente','Concordo','Concordo fortemente']}],
+  snapParent:[{title:'Observação da família',instructions:'Avalie o comportamento da criança conforme o que você observou.',items:snapItems,start:0,
+    choices:['Nem um pouco','Só um pouco','Bastante','Demais']}],
+  snapTeacher:[{title:'Observação escolar',instructions:'Avalie o comportamento da criança conforme o que você observou na escola.',items:snapItems,start:0,
+    choices:['Nem um pouco','Só um pouco','Bastante','Demais']}],
+  qrshParent:[{title:'Comportamentos observados',instructions:'Indique em que medida cada comportamento se aplica à criança.',items:qrshParentItems,start:0,
+    choices:['Não se aplica','Aplica-se um pouco','Certamente se aplica']}],
+  carsBr:[{title:'Áreas observadas',instructions:'Transcreva as pontuações da ficha original CARS-BR. As notas de cada área aceitam meios pontos.',items:carsAreas,start:0,
+    choices:['1','1,5','2','2,5','3','3,5','4']}],
+  ata:[
+    {title:'Subescalas da ATA',instructions:'Após avaliar os indicadores na ficha original, registre quantos estão presentes em cada subescala.',items:ataAreas.slice(0,22),start:0,
+      choices:['Nenhum indicador','Um indicador','Dois ou mais indicadores']},
+    {title:'Histórico de início',instructions:'Transcreva a pontuação atribuída à subescala XXIII na ficha original.',items:ataAreas.slice(22),start:22,
+      choices:['0','1','2']},
+  ],
+  ybocs:[{title:'Itens de gravidade',instructions:'Transcreva a nota de cada item da Y-BOCS original, conforme suas âncoras específicas.',items:[
+    'Tempo ocupado pelas obsessões','Interferência das obsessões','Desconforto com as obsessões','Resistência às obsessões','Controle das obsessões',
+    'Tempo ocupado pelas compulsões','Interferência das compulsões','Desconforto relacionado às compulsões','Resistência às compulsões','Controle das compulsões',
+  ],start:0,choices:['0','1','2','3','4']}],
+  bpi01:[
+    {title:'Frequência',instructions:'Transcreva a frequência conforme a ficha IPC-01, na ordem dos itens.',start:0,
+      items:Array.from({length:52},(_,i)=>`Item ${i+1}`),choices:['Nunca','Mensalmente','Semanalmente','Diariamente','O tempo todo']},
+    {title:'Gravidade',instructions:'Transcreva a gravidade. Para itens marcados “Nunca”, selecione “Sem ocorrência”.',start:52,
+      items:Array.from({length:52},(_,i)=>`Item ${i+1}`),choices:['Sem ocorrência','Leve','Moderada','Grave']},
+  ],
   dass21:[{title:'Última semana',instructions:'Marque o quanto cada afirmação se aplicou a você durante a última semana.',items:dassItems,start:0,choices:[
     'Não se aplicou de maneira alguma','Aplicou-se em algum grau, ou por pouco de tempo',
     'Aplicou-se em um grau considerável, ou por uma boa parte do tempo','Aplicou-se muito, ou na maioria do tempo',

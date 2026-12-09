@@ -1,0 +1,15 @@
+{
+  "dass21": {"label":"DASS-21","group":"DASS-21","version":"Autorrelato","size":21,"max":3,"context":0,"online":true,"self":true,"rule":"DASS-21 · Vignola e Tucci 2014, tabela 2"},
+  "scaredParent": {"label":"SCARED · Pais / cuidadores","group":"SCARED","version":"Pais / cuidadores","size":41,"max":2,"context":4,"online":true,"self":false,"rule":"SCARED · Birmaher et al., versão para pais (University of Pittsburgh)"},
+  "family": {"label":"Barkley · Família","group":"Barkley","version":"Pais / família","size":41,"max":3,"context":13,"online":true,"self":false,"rule":"DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26"},
+  "school": {"label":"Barkley · Escola","group":"Barkley","version":"Escola / professores","size":26,"max":3,"context":11,"online":true,"self":false,"rule":"DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26"},
+  "aq50": {"label":"AQ-50 · Adulto","group":"AQ-50","version":"Autorrelato adulto","size":50,"max":3,"context":0,"online":true,"self":true,"rule":"AQ-50 · Baron-Cohen et al., 2001, com errata do item 1. Cotação original de 0 a 50"},
+  "catq": {"label":"CAT-Q","group":"CAT-Q","version":"Autorrelato","size":25,"max":6,"context":0,"online":true,"self":true,"rule":"CAT-Q · Hull et al., 2019, apêndice 1. Escores de camuflagem sem classificação diagnóstica"},
+  "snapParent": {"label":"MTA-SNAP-IV · Família","group":"MTA-SNAP-IV","version":"Pais / cuidadores","size":26,"max":3,"context":0,"online":true,"self":false,"rule":"MTA-SNAP-IV · Mattos et al., 2006; formulário de 26 itens de Swanson. Contagem e soma por dimensão"},
+  "snapTeacher": {"label":"MTA-SNAP-IV · Escola","group":"MTA-SNAP-IV","version":"Escola / professores","size":26,"max":3,"context":0,"online":true,"self":false,"rule":"MTA-SNAP-IV · Mattos et al., 2006; formulário de 26 itens de Swanson. Contagem e soma por dimensão"},
+  "carsBr": {"label":"CARS-BR · Avaliação profissional","group":"CARS-BR","version":"Avaliação profissional","size":15,"max":6,"context":0,"online":false,"self":false,"rule":"CARS-BR original · Pereira, Riesgo e Wagner, 2008. 15 áreas, escore de 15 a 60"},
+  "ata": {"label":"ATA / ETA · Avaliação profissional","group":"ATA / ETA","version":"Avaliação profissional","size":23,"max":2,"context":0,"online":false,"self":false,"rule":"ATA · Assumpção Jr. et al., 1999, 23 subescalas e ponto de referência 15"},
+  "ybocs": {"label":"Y-BOCS · Original","group":"Y-BOCS","version":"Registro profissional (10 itens)","size":10,"max":4,"context":0,"online":false,"self":false,"rule":"Y-BOCS original · Goodman et al., 1989. Itens 1–10, escore bruto de 0 a 40"},
+  "qrshParent": {"label":"QRSH · Pais","group":"QRSH","version":"Pais / cuidadores","size":18,"max":2,"context":0,"online":true,"self":false,"rule":"QRSH-Pais · Bolsoni-Silva, Marturano e Loureiro, 2011. Escore total de 0 a 36"},
+  "bpi01": {"label":"IPC / BPI-01","group":"IPC / BPI-01","version":"Registro profissional","size":104,"max":4,"context":0,"online":false,"self":false,"rule":"BPI-01 · Rojahn et al., 2001; ficha IPC-01 fornecida. Escores de frequência e gravidade por domínio"}
+}

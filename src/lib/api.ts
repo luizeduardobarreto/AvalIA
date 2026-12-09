@@ -1,5 +1,5 @@
 import type {ClinicalDashboardData,ClinicalReminder,ReminderInput} from "./clinical-dashboard";
-import type { Assessment, AssessmentSummary, Instrument, ReportAppearance, ReportSigner } from "./assessments";
+import type { Assessment, AssessmentCenter, AssessmentPatient, AssessmentTemplate, AssessmentSummary, Instrument, ReportAppearance, ReportSigner } from "./assessments";
 import { readVerComo } from "./ver-como";
 /* ==========================================================================
    AvalIA — Cliente HTTP Tipado (Publico, Auth, Admin, Growth e DATASUS/SUS)
@@ -1992,7 +1992,23 @@ export const api = {
       ),
 
     listAssessments: (id: string, clinicId: string) => request<{assessments: AssessmentSummary[]; patientName: string; signer: ReportSigner | null}>(`/api/admin/patients/${encodeURIComponent(id)}/assessments`, {clinicId}),
-    createAssessment: (id: string, clinicId: string, copyFrom?:string) => request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments`, {method:"POST", body:{copyFrom}, clinicId}),
+    assessmentCenter: (clinicId:string, query:{q:string;filter:string;page:number}, signal:AbortSignal) =>
+      request<AssessmentCenter>("/api/admin/assessment-center",{clinicId,query,signal}),
+    assessmentPatients: (clinicId:string,q:string,signal:AbortSignal) =>
+      request<{patients:AssessmentPatient[]}>("/api/admin/assessment-center/patients",{clinicId,query:{q},signal}),
+    assessmentTemplates: (clinicId:string) =>
+      request<{templates:AssessmentTemplate[]}>("/api/admin/assessment-templates",{clinicId}),
+    saveAssessmentTemplate: (clinicId:string,body:Omit<AssessmentTemplate,"id">,id?:string) =>
+      request<AssessmentTemplate>(id?`/api/admin/assessment-templates/${encodeURIComponent(id)}`:"/api/admin/assessment-templates",
+        {clinicId,method:id?"PUT":"POST",body}),
+    deleteAssessmentTemplate: (clinicId:string,id:string) =>
+      request<{ok:boolean}>(`/api/admin/assessment-templates/${encodeURIComponent(id)}`,{clinicId,method:"DELETE"}),
+    createAssessment: (id:string, clinicId:string, source?:string|{templateId:string}|{copyReportFrom:string; includeText:boolean}) =>
+      request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments`, {
+        method:"POST", body:typeof source==="string"?{copyFrom:source}:source ?? {}, clinicId,
+      }),
+    assessmentFormLink: (id:string, assessmentId:string, formId:string, clinicId:string) =>
+      request<{token:string}>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(assessmentId)}/forms/${encodeURIComponent(formId)}/link`, {clinicId}),
     getAssessment: (id: string, assessmentId: string, clinicId: string) => request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(assessmentId)}`, {clinicId}),
     createAssessmentForm: (id:string, assessment:Assessment, instrument:Instrument, clinicId:string) =>
       request<{token:string; formId:string; assessment:Assessment}>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(assessment.id)}/forms`, {

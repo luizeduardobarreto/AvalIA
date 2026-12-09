@@ -16,6 +16,7 @@ export type AdminSection =
   | "pedagio"
   | "ia"
   | "atendimentos"
+  | "avaliacoes"
   | "servicos"
   | "relatorios"
   | "contratos"
@@ -28,7 +29,7 @@ export function parseRoute(pathname: string): AppRoute {
   const clean = (pathname || "/").replace(/\/+$/, "") || "/";
   const parts = clean.split("/").filter(Boolean);
 
-  const allowed = new Set(["dashboard", "pacientes", "atendimentos", "configuracoes", "preferencias", "perfil"]);
+  const allowed = new Set(["dashboard", "pacientes", "atendimentos", "avaliacoes", "configuracoes", "preferencias", "perfil"]);
   const section = (parts[0] === "admin" && allowed.has(parts[1]) ? parts[1] : "dashboard") as AdminSection;
   return { kind: "admin", section, id: allowed.has(parts[1]) && parts[2] ? decodeURIComponent(parts[2]) : undefined, assessmentId: section === "pacientes" && parts[3] === "avaliacoes" ? parts[4] : undefined };
 }

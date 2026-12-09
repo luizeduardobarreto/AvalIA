@@ -11,14 +11,12 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { dataPath } from "./data-paths.mjs";
 import { makeId, normalizePhoneDigits } from "./db.mjs";
 import { safeFetch } from "./net-guard.mjs";
 import { decryptJson, encryptJson } from "./secrets.mjs";
 import { isProduction } from "./security.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_DATA_DIR = path.resolve(__dirname, "..", "data", "whatsapp");
 
 export const WA_PROVIDERS = {
   baileys: { label: "QR Code (WhatsApp Web)", official: false, banRisk: true, fields: [] },
@@ -132,7 +130,7 @@ async function gatewayFetch(url, init) {
   return res;
 }
 
-export function createWhatsAppService(db, { dataDir = process.env.PULSO_WHATSAPP_DIR || DEFAULT_DATA_DIR, log = console } = {}) {
+export function createWhatsAppService(db, { dataDir = process.env.PULSO_WHATSAPP_DIR || dataPath("whatsapp"), log = console } = {}) {
   const sessions = new Map(); // clinicId -> estado do Baileys
   let baileysLib = null;
   const hooks = { onInbound: [], onHumanReply: [] };

@@ -78,7 +78,7 @@ export function PublicAssessmentForm() {
           <label className="field-label">Data de nascimento<input className="input" type="date" required value={birthDate} onChange={e=>setBirthDate(e.target.value)}/></label>
         </fieldset> : <fieldset disabled={busy} className="av-assessment-panel">
           <div className="av-public-patient"><strong>{identity.patientName}</strong><span>Nascimento {formatDate(identity.birthDate)}</span></div>
-          {instrument!=='dass21' && <label className="field-label">Nome de quem está respondendo
+          {!instruments[instrument].self && <label className="field-label">Nome de quem está respondendo
             <input className="input" name="informant" maxLength={120} defaultValue={identity.draft?.informant} required/>
           </label>}
           {formContextLabels[instrument].slice(0,instrument==='scaredParent'?4:2).map((label,i)=><label className="field-label" key={label}>{label}
@@ -98,7 +98,7 @@ export function PublicAssessmentForm() {
                       setAnswered(Array.from(values.entries()).filter(([key,value])=>key.startsWith('answer-') && value!=='').length);
                     }} required>
                     <option value="" disabled>Selecione a resposta</option>
-                    {section.choices.map((choice,index)=><option key={choice} value={index}>{index} · {choice}</option>)}
+                    {section.choices.map((choice,index)=><option key={choice} value={index}>{choice}</option>)}
                   </select>
                 </label>
                 {supplemental!==null && <label className="field-label">{formContextLabels[instrument][supplemental]} (se aplicável)

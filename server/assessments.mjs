@@ -1,13 +1,19 @@
+import instruments from './instruments.json' with {type:'json'};
+import {encryptSecret,decryptSecret} from './secrets.mjs';
 import sanitizeHtml from 'sanitize-html';
 import { createHash, randomBytes } from 'node:crypto';
 import { createRateLimiter, hasClinicalAccess } from './auth.mjs';
 import { scoreAssessmentApplication } from './assessment-scoring.mjs';
 
 const path = '/patients/:id/assessments';
-const sizes = {dass21:21, scaredParent:41, family:41, school:26};
+const sizes = Object.fromEntries(Object.entries(instruments).map(([id,item])=>[id,item.size]));
 const inviteLifetime = 14 * 24 * 60 * 60 * 1000;
 const tokenDigest = token => createHash('sha256').update(token).digest('hex');
-const answerMax = (instrument, index) => instrument === 'family' && index >= 26 ? 1 : instrument === 'scaredParent' ? 2 : 3;
+const answerMax = (instrument, index) => {
+  if (instrument==='family' && index>=26) return 1;
+  if (instrument==='bpi01' && index>=52) return 3;
+  return instruments[instrument].max;
+};
 const activeInvites = "assessment_id=? AND received_at IS NULL AND revoked_at IS NULL AND expires_at>?";
 const today = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -67,7 +73,7 @@ function reportAppearance(raw) {
   return appearance;
 }
 
-const rules = {scaredParent:'SCARED · Birmaher et al., versão para pais (University of Pittsburgh)',dass21:'DASS-21 · Vignola e Tucci 2014, tabela 2', family:'DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26', school:'DBRS · Barkley e Murphy, Artmed 2008, pp. 25–26'};
+const rules = Object.fromEntries(Object.entries(instruments).map(([id,item])=>[id,item.rule]));
 
 function ageAt(birth, date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(birth || '') || birth > date) return null;
@@ -80,13 +86,17 @@ function normalize(body, patient, resolveResult) {
       typeof body.report !== 'string' || body.report.length > 1400000) throw Error('Avaliação inválida.');
   const ids = new Set();
   const applications = body.applications.map(app => {
-    if (!app || !uuid.test(app.id) || ids.has(app.id) || !Object.hasOwn(sizes,app.instrument) ||
+    if (!app || !uuid.test(app.id) || ids.has(app.id) || typeof app.instrument!=='string' || !Object.hasOwn(sizes,app.instrument) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(app.date) || !Number.isFinite(Date.parse(app.date)) ||
       new Date(app.date).toISOString().slice(0,10) !== app.date ||
       typeof app.informant !== 'string' || app.informant.length > 120 ||
       !['','F','M'].includes(app.normSex) || !Array.isArray(app.answers) ||
       app.answers.length !== sizes[app.instrument] ||
       app.answers.some((n,i) => n !== null && (!Number.isInteger(n) || n < 0 || n > answerMax(app.instrument,i)))) throw Error('Aplicação inválida.');
+    if (app.instrument==='bpi01' && app.answers.slice(0,52).some((frequency,index)=>{
+      const severity = app.answers[index+52];
+      return frequency!==null && severity!==null && ((frequency===0)!==(severity===0));
+    })) throw Error('No IPC, registre gravidade zero só quando a frequência for zero.');
     ids.add(app.id);
     const {id,instrument,date,informant,normSex,answers} = app;
     const age = ageAt(patient.birth_date,date);
@@ -116,6 +126,20 @@ function normalize(body, patient, resolveResult) {
   return {title:body.title.trim(), applications, report, results};
 }
 
+// Keep reusable formatting and drop embedded clinical results and images.
+function reusableReport(report, includeText = false) {
+  const clean = sanitizeHtml(report,{allowedTags:['p','br','strong','em','u','s','ul','ol','li','h1','h2','h3','blockquote','hr'],
+    allowedAttributes:{hr:['data-page-break']}, nonTextTags:['script','style','textarea','option','div']});
+  if (includeText) return clean;
+  return (clean.match(/<h[123]>[\s\S]*?<\/h[123]>|<hr\b[^>]*>/gi) ?? []).map(block=>block.startsWith('<h') && !block.startsWith('<hr') ? block+'<p></p>' : block).join('');
+}
+
+function blankApplications(instrumentIds) {
+  const date = today();
+  return instrumentIds.map(instrument=>({id:crypto.randomUUID(),instrument,date,informant:instruments[instrument].self?'Paciente':'',
+    normSex:'',answers:Array(sizes[instrument]).fill(null),table:false,chart:false}));
+}
+
 export function installAssessments(router, db) {
   db.exec(`CREATE TABLE IF NOT EXISTS clinical_assessments (
     id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL, patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
@@ -123,12 +147,17 @@ export function installAssessments(router, db) {
     CREATE TABLE IF NOT EXISTS assessment_form_invites (
       id TEXT PRIMARY KEY, assessment_id TEXT NOT NULL REFERENCES clinical_assessments(id) ON DELETE CASCADE,
       token_digest TEXT NOT NULL UNIQUE, instrument TEXT NOT NULL, expires_at INTEGER NOT NULL,
-      received_at TEXT, revoked_at TEXT, draft_json TEXT);
+      received_at TEXT, revoked_at TEXT, draft_json TEXT, encrypted_token TEXT);
     CREATE INDEX IF NOT EXISTS assessment_form_invites_assessment ON assessment_form_invites(assessment_id);
     CREATE TABLE IF NOT EXISTS clinical_assessment_final_versions (
       assessment_id TEXT NOT NULL REFERENCES clinical_assessments(id) ON DELETE CASCADE,
       revision INTEGER NOT NULL, payload TEXT NOT NULL, finalized_at TEXT NOT NULL,
       PRIMARY KEY (assessment_id,revision));
+    CREATE TABLE IF NOT EXISTS assessment_templates (
+      id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL, report TEXT NOT NULL, instruments TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS assessment_templates_owner ON assessment_templates(clinic_id,user_id,updated_at);
     CREATE TABLE IF NOT EXISTS assessment_report_defaults (
       clinic_id TEXT NOT NULL, user_id TEXT NOT NULL, appearance TEXT NOT NULL,
       PRIMARY KEY (clinic_id,user_id));
@@ -139,9 +168,12 @@ export function installAssessments(router, db) {
   if (!db.prepare('PRAGMA table_info(assessment_form_invites)').all().some(column=>column.name==='draft_json')) {
     db.exec('ALTER TABLE assessment_form_invites ADD COLUMN draft_json TEXT');
   }
+  if (!db.prepare('PRAGMA table_info(assessment_form_invites)').all().some(column=>column.name==='encrypted_token')) {
+    db.exec('ALTER TABLE assessment_form_invites ADD COLUMN encrypted_token TEXT');
+  }
   router.use(path,(req,res,next) => {
     if (!hasClinicalAccess(req)) return res.status(403).json({error:'Acesso clínico necessário.'});
-    const patient = db.prepare('SELECT id, name, birth_date FROM patients WHERE id=? AND clinic_id=?').get(req.params.id,req.clinic.id);
+    const patient = db.prepare('SELECT id, name, birth_date FROM patients WHERE id=? AND clinic_id=? AND archived_at IS NULL').get(req.params.id,req.clinic.id);
     if (!patient) return res.status(404).json({error:'Paciente não encontrado.'});
     res.locals.assessmentPatient = patient;
     next();
@@ -157,7 +189,7 @@ export function installAssessments(router, db) {
   const invites = db.prepare(`SELECT id,instrument,expires_at AS expiresAt,received_at AS receivedAt,revoked_at AS revokedAt
     FROM assessment_form_invites WHERE assessment_id=? ORDER BY rowid DESC`);
   const pending = db.prepare(`SELECT COUNT(*) AS total FROM assessment_form_invites WHERE ${activeInvites}`);
-  const revokeAll = db.prepare('UPDATE assessment_form_invites SET revoked_at=?, draft_json=NULL WHERE assessment_id=? AND received_at IS NULL AND revoked_at IS NULL');
+  const revokeAll = db.prepare('UPDATE assessment_form_invites SET revoked_at=?, draft_json=NULL, encrypted_token=NULL WHERE assessment_id=? AND received_at IS NULL AND revoked_at IS NULL');
   const view = row => ({...JSON.parse(row.payload), invitations:invites.all(row.id),id:row.id,revision:row.revision,finalizedAt:row.finalized_at,deletedAt:row.deleted_at,updatedAt:row.updated_at});
   router.get(path,(req,res) => {
     const rows = db.prepare(`SELECT id,revision,finalized_at AS finalizedAt,deleted_at AS deletedAt,updated_at AS updatedAt,
@@ -216,6 +248,85 @@ export function installAssessments(router, db) {
   };
   router.put('/report-appearance',saveDefaults);
   router.put(path+'/appearance',saveDefaults);
+  const templateScope = req => [req.clinic.id,req.user.id];
+  const selectTemplate = db.prepare('SELECT * FROM assessment_templates WHERE clinic_id=? AND user_id=? AND id=?');
+  const templateView = row => ({id:row.id,name:row.name,report:row.report,instruments:JSON.parse(row.instruments)});
+  for (const route of ['/assessment-templates','/assessment-center']) {
+    router.use(route,(req,res,next)=>{
+      if (!hasClinicalAccess(req)) return res.status(403).json({error:'Acesso clínico necessário.'});
+      next();
+    });
+  }
+  router.get('/assessment-templates',(req,res)=>{
+    const rows = db.prepare('SELECT * FROM assessment_templates WHERE clinic_id=? AND user_id=? ORDER BY updated_at DESC')
+      .all(...templateScope(req));
+    res.json({templates:rows.map(templateView)});
+  });
+  function saveTemplate(req,res) {
+    const {name,report,instruments} = req.body ?? {};
+    if (typeof name!=='string' || !name.trim() || name.length>120 || typeof report!=='string' || report.length>100000 ||
+      !Array.isArray(instruments) || instruments.length>12 || instruments.some(item=>typeof item!=='string' || !Object.hasOwn(sizes,item)))
+      return res.status(400).json({error:'Informe um nome e revise o conteúdo do modelo.'});
+    const scope = templateScope(req);
+    const existing = req.params.templateId ? selectTemplate.get(...scope,req.params.templateId) : null;
+    if (req.params.templateId && !existing) return res.status(404).json({error:'Modelo não encontrado.'});
+    if (!existing && db.prepare('SELECT count(*) n FROM assessment_templates WHERE clinic_id=? AND user_id=?').get(...scope).n>=100)
+      return res.status(409).json({error:'Remova um modelo antes de criar outro. Limite de 100 modelos.'});
+    const id = existing?.id ?? crypto.randomUUID();
+    const values = [name.trim(),reusableReport(report,true),JSON.stringify(instruments),new Date().toISOString()];
+    if (existing) db.prepare('UPDATE assessment_templates SET name=?,report=?,instruments=?,updated_at=? WHERE id=?').run(...values,id);
+    else db.prepare('INSERT INTO assessment_templates VALUES(?,?,?,?,?,?,?)').run(id,...scope,...values);
+    res.status(existing?200:201).json(templateView(selectTemplate.get(...scope,id)));
+  }
+  router.post('/assessment-templates',saveTemplate);
+  router.put('/assessment-templates/:templateId',saveTemplate);
+  router.delete('/assessment-templates/:templateId',(req,res)=>{
+    const result = db.prepare('DELETE FROM assessment_templates WHERE clinic_id=? AND user_id=? AND id=?')
+      .run(...templateScope(req),req.params.templateId);
+    if (!result.changes) return res.status(404).json({error:'Modelo não encontrado.'});
+    res.json({ok:true});
+  });
+
+  router.get('/assessment-center/patients',(req,res)=>{
+    const search = typeof req.query.q==='string' ? req.query.q.trim().slice(0,120) : '';
+    const patients = search.length<2 ? [] : db.prepare(`SELECT id,name,birth_date AS birthDate FROM patients
+      WHERE clinic_id=? AND archived_at IS NULL AND instr(lower(name),lower(?))>0 ORDER BY name,id LIMIT 25`).all(req.clinic.id,search);
+    res.json({patients});
+  });
+
+  router.get('/assessment-center',(req,res)=>{
+    const scope = templateScope(req);
+    const query = typeof req.query.q==='string' ? req.query.q.trim().slice(0,120) : '';
+    const filter = ['draft','finalized','all'].includes(req.query.filter) ? req.query.filter : 'draft';
+    const state = filter==='draft' ? 'AND a.finalized_at IS NULL' : filter==='finalized' ? 'AND a.finalized_at IS NOT NULL' : '';
+    const conditions = `FROM clinical_assessments a JOIN patients p ON p.id=a.patient_id AND p.clinic_id=a.clinic_id AND p.archived_at IS NULL
+      WHERE a.clinic_id=? AND a.user_id=? AND a.deleted_at IS NULL ${state}
+        AND (instr(lower(p.name),lower(?))>0 OR instr(lower(json_extract(a.payload,'$.title')),lower(?))>0)`;
+    const args = [...scope,query,query];
+    const total = db.prepare('SELECT count(*) n '+conditions).get(...args).n;
+    const pages = Math.max(1,Math.ceil(total/20));
+    const requested = Number(req.query.page);
+    const page = Number.isSafeInteger(requested) ? Math.min(pages,Math.max(1,requested)) : 1;
+    const rows = db.prepare(`SELECT a.id,a.patient_id AS patientId,p.name AS patientName,a.finalized_at AS finalizedAt,a.updated_at AS updatedAt,
+      json_extract(a.payload,'$.title') AS title,
+      EXISTS (SELECT 1 FROM json_each(a.payload,'$.applications') app
+        WHERE trim(coalesce(json_extract(app.value,'$.informant'),''))='' OR
+          EXISTS (SELECT 1 FROM json_each(app.value,'$.answers') WHERE type='null')) AS incomplete,
+      json_array_length(a.payload,'$.applications') AS applications,
+      trim(coalesce(json_extract(a.payload,'$.report'),'')) NOT IN ('','<p></p>') AS hasReport
+      ${conditions} ORDER BY a.updated_at DESC,a.id DESC LIMIT 20 OFFSET ?`).all(...args,(page-1)*20);
+    const now = Date.now();
+    const items = rows.map(({incomplete,applications,hasReport,...item})=>{
+      const forms = invites.all(item.id);
+      const pending = forms.filter(form=>!form.receivedAt && !form.revokedAt && form.expiresAt>now).length;
+      const expired = forms.filter(form=>!form.receivedAt && !form.revokedAt && form.expiresAt<=now).length;
+      const received = forms.filter(form=>form.receivedAt).length;
+      const status = item.finalizedAt ? 'finalized' : pending ? 'waiting' : incomplete || (!applications && !hasReport) ? 'tests' : 'report';
+      return {...item,status,pending,expired,received};
+    });
+    res.json({items,page,pages,responsible:req.user.name});
+  });
+
   router.get(path+'/:assessmentId',(req,res) => {
     const row = visible(...key(req),req.params.assessmentId);
     return row ? res.json(view(row)) : res.status(404).json({error:'Avaliação não encontrada.'});
@@ -226,7 +337,22 @@ export function installAssessments(router, db) {
     let payload = {title:'Nova avaliação',applications:[],report:''};
     const defaults = defaultsFor(req);
     if (defaults) payload.appearance = defaults;
-    if (req.body?.copyFrom) {
+    if (req.body?.templateId) {
+      const source = selectTemplate.get(...templateScope(req),String(req.body.templateId));
+      if (!source) return res.status(404).json({error:'Modelo não encontrado.'});
+      payload.title = source.name;
+      payload.report = source.report;
+      payload.applications = blankApplications(JSON.parse(source.instruments));
+    } else if (req.body?.copyReportFrom) {
+      const source = db.prepare(`SELECT payload FROM clinical_assessments
+        WHERE clinic_id=? AND user_id=? AND id=? AND patient_id<>? AND deleted_at IS NULL AND finalized_at IS NOT NULL`)
+        .get(...templateScope(req),String(req.body.copyReportFrom),req.params.id);
+      if (!source) return res.status(404).json({error:'Relatório de origem não encontrado.'});
+      const original = JSON.parse(source.payload);
+      payload.title = 'Cópia de relatório';
+      payload.report = reusableReport(original.report,req.body.includeText===true);
+      if (original.appearance) payload.appearance = {...original.appearance,signatureImage:''};
+    } else if (req.body?.copyFrom) {
       const original = visible(...key(req),String(req.body.copyFrom));
       if (!original?.finalized_at) return res.status(404).json({error:'Relatório finalizado não encontrado.'});
       payload = JSON.parse(original.payload);
@@ -248,7 +374,8 @@ export function installAssessments(router, db) {
     if (req.verComo || row.finalized_at || row.revision !== req.body?.revision)
       return res.status(409).json({error:'Atualize o rascunho antes de gerar um formulário.'});
     const {instrument} = req.body;
-    if (!Object.hasOwn(sizes,instrument)) return res.status(400).json({error:'Instrumento inválido.'});
+    if (typeof instrument!=='string' || !Object.hasOwn(instruments,instrument) || !instruments[instrument].online)
+      return res.status(400).json({error:'Esta versão não está disponível para envio online.'});
     if (!/^\d{4}-\d{2}-\d{2}$/.test(res.locals.assessmentPatient.birth_date || ''))
       return res.status(400).json({error:'Cadastre a data de nascimento do paciente antes de gerar um link.'});
     if (JSON.parse(row.payload).applications.length + pending.get(row.id,Date.now()).total >= 12)
@@ -257,16 +384,26 @@ export function installAssessments(router, db) {
     const token = randomBytes(32).toString('base64url');
     const now = new Date().toISOString();
     withFormTransaction(db,()=>{
-      db.prepare('INSERT INTO assessment_form_invites(id,assessment_id,token_digest,instrument,expires_at) VALUES(?,?,?,?,?)')
-        .run(id,row.id,tokenDigest(token),instrument,Date.now()+inviteLifetime);
+      db.prepare('INSERT INTO assessment_form_invites(id,assessment_id,token_digest,instrument,expires_at,encrypted_token) VALUES(?,?,?,?,?,?)')
+        .run(id,row.id,tokenDigest(token),instrument,Date.now()+inviteLifetime,encryptSecret(token));
       db.prepare('UPDATE clinical_assessments SET revision=revision+1,updated_at=? WHERE id=?').run(now,row.id);
     });
     res.set('Cache-Control','no-store').status(201).json({token,formId:id,assessment:view(find.get(...key(req),row.id))});
   });
+  router.get(path+'/:assessmentId/forms/:formId/link',(req,res)=>{
+    res.set('Cache-Control','no-store');
+    const row = visible(...key(req),req.params.assessmentId);
+    if (!row || req.verComo || row.finalized_at) return res.status(404).json({error:'Avaliação indisponível.'});
+    const form = db.prepare(`SELECT encrypted_token FROM assessment_form_invites WHERE id=? AND ${activeInvites}`)
+      .get(req.params.formId,row.id,Date.now());
+    const token = decryptSecret(form?.encrypted_token);
+    if (!token) return res.status(409).json({error:'Este link não pode ser recuperado. Cancele o convite e gere um novo, se necessário.'});
+    res.json({token});
+  });
   router.delete(path+'/:assessmentId/forms/:formId',(req,res) => {
     const row = visible(...key(req),req.params.assessmentId);
     if (!row || req.verComo) return res.status(404).json({error:'Avaliação não encontrada.'});
-    const changed = db.prepare(`UPDATE assessment_form_invites SET revoked_at=?, draft_json=NULL WHERE id=? AND ${activeInvites}`)
+    const changed = db.prepare(`UPDATE assessment_form_invites SET revoked_at=?, draft_json=NULL, encrypted_token=NULL WHERE id=? AND ${activeInvites}`)
       .run(new Date().toISOString(),req.params.formId,row.id,Date.now());
     if (!changed.changes) return res.status(409).json({error:'O formulário já foi encerrado. Atualize a avaliação.'});
     res.json({invitations:invites.all(row.id)});
@@ -337,7 +474,7 @@ export function installPublicAssessmentForms(app, db, csrfGuard) {
     byIp.hit(req.ip);
     const row = db.prepare(`SELECT invite.*, a.payload, a.finalized_at, a.deleted_at, p.name, p.birth_date
       FROM assessment_form_invites invite JOIN clinical_assessments a ON a.id=invite.assessment_id
-      JOIN patients p ON p.id=a.patient_id AND p.clinic_id=a.clinic_id WHERE invite.token_digest=?`).get(digest);
+      JOIN patients p ON p.id=a.patient_id AND p.clinic_id=a.clinic_id AND p.archived_at IS NULL WHERE invite.token_digest=?`).get(digest);
     if (!row || row.received_at || row.revoked_at || row.deleted_at || row.finalized_at || row.expires_at<=Date.now())
       return res.status(410).json({error:'Este formulário foi encerrado ou o link expirou.'});
     if (!row.birth_date || birthDate !== row.birth_date) {
@@ -356,8 +493,8 @@ export function installPublicAssessmentForms(app, db, csrfGuard) {
   function readResponse(req, row, finalize) {
     const {answers,context} = req.body;
     const {instrument} = row;
-    const informant = instrument==='dass21' ? row.name.trim().slice(0,120) : req.body.informant;
-    const fieldCount = {family:13,school:11,scaredParent:4,dass21:0}[instrument];
+    const informant = instruments[instrument].self ? row.name.trim().slice(0,120) : req.body.informant;
+    const fieldCount = instruments[instrument].context;
     if (!Array.isArray(answers) || answers.length!==sizes[instrument] ||
         answers.some((answer,i)=>answer===null ? finalize : !Number.isInteger(answer) || answer<0 || answer>answerMax(instrument,i)) ||
         typeof informant!=='string' || informant.length>120 || (finalize && !informant.trim()) ||
@@ -403,7 +540,7 @@ export function installPublicAssessmentForms(app, db, csrfGuard) {
     payload.applications.push({id:row.id,instrument,date,informant,answers,age,normSex,rows,rule:rules[instrument],
       table:false,chart:false,online:{receivedAt:now,answers,informant,context}});
     withFormTransaction(db,()=>{
-      db.prepare('UPDATE assessment_form_invites SET received_at=?, draft_json=NULL WHERE id=?').run(now,row.id);
+      db.prepare('UPDATE assessment_form_invites SET received_at=?, draft_json=NULL, encrypted_token=NULL WHERE id=?').run(now,row.id);
       db.prepare('UPDATE clinical_assessments SET payload=?,revision=revision+1,updated_at=? WHERE id=?')
         .run(JSON.stringify(payload),now,row.assessment_id);
     });

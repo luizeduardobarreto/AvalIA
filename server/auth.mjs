@@ -289,10 +289,10 @@ export function isAllowedByAccess(req) {
   if (path === "/context") return m === "GET";
   if (a.has("profissional") && !R && !a.has("enfermagem")) {
     if (/^\/(proposals|contracts|tv)(?:\/|$)/.test(path) ||
-      /^\/patients\/[^/]+\/proposals(?:\/|$)/.test(path) ||
-      path === "/midia/minha-foto") return false;
+      /^\/patients\/[^/]+\/proposals(?:\/|$)/.test(path)) return false;
   }
   if (/^\/patients\/[^/]+\/assessments(?:\/|$)/.test(path)) return clinical;
+  if (/^\/assessment-(templates|center)(?:\/|$)/.test(path)) return clinical;
   if (/^\/clinical-dashboard(?:\/|$)/.test(path)) return clinical;
   // Fila, tarefas, exames e anexos: o roteador de atendimento confere acesso por acao.
   if (/^\/(fila|tarefas|exames|anexos)(\/|$)/.test(path)) return true;
@@ -309,7 +309,7 @@ export function isAllowedByAccess(req) {
     if (R) return true;
     return m === "GET";
   }
-  if (path.startsWith("/whatsapp/")) return R;
+  if (path === "/whatsapp" || path.startsWith("/whatsapp/")) return false;
   if (/^\/sus\/(search|procedures|cids)(\/|$)/.test(path)) return clinical;
   // Conferir se o SUS aceita o procedimento (idade, sexo, CID, profissão) antes de faturar.
   if (path === "/sus/validate") return m === "POST" && clinical;
@@ -454,7 +454,7 @@ export function getSessionUser(db, req) {
         s.expires_at,
         s.last_seen_at,
         s.created_at AS session_created_at,
-        u.id, u.name, u.email, u.role, u.default_clinic_id, u.active, u.created_at
+        u.id, u.name, u.email, u.role, u.default_clinic_id, u.active, u.created_at, u.avatar_url
       FROM sessions s
       JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ?
@@ -757,19 +757,34 @@ export function createAuthRouter(db, { rateLimiter = createRateLimiter() } = {})
       });
     }
 
-    const firstClinic = db.prepare("SELECT id FROM clinics ORDER BY created_at ASC LIMIT 1").get();
+    const existingClinic = db.prepare("SELECT id FROM clinics ORDER BY created_at ASC LIMIT 1").get();
     const userId = makeId("usr");
+    const clinicId = existingClinic?.id || makeId("cli");
     const nowIso = new Date().toISOString();
-
-    db.prepare(`
-      INSERT INTO users (id, name, email, password_hash, role, default_clinic_id, active, created_at)
-      VALUES (?, ?, ?, ?, 'owner', ?, 1, ?)
-    `).run(userId, name, email, hashPassword(password), firstClinic?.id || null, nowIso);
-
-    // O dono da instalacao assume as clinicas que ja existem nela.
-    for (const c of db.prepare("SELECT id FROM clinics").all()) addClinicMember(db, userId, c.id, "owner");
-
-    const { rawToken } = createSession(db, userId, req);
+    const passwordHash = hashPassword(password);
+    let rawToken;
+    db.exec("SAVEPOINT initial_account");
+    try {
+      if (!existingClinic) {
+        db.prepare(`INSERT INTO clinics (id, slug, name, specialty, hero_image, google_reviews_count, google_rating, created_at, updated_at)
+          VALUES (?, ?, 'Minha clínica', '', '', 0, 0, ?, ?)`).run(clinicId,clinicId,nowIso,nowIso);
+      }
+      db.prepare(`INSERT INTO users (id, name, email, password_hash, role, default_clinic_id, active, created_at)
+        VALUES (?, ?, ?, ?, 'owner', ?, 1, ?)`).run(userId,name,email,passwordHash,clinicId,nowIso);
+      for (const c of db.prepare("SELECT id FROM clinics").all()) addClinicMember(db,userId,c.id,"owner");
+      if (!existingClinic) {
+        const professionalId = makeId("prof");
+        db.prepare(`INSERT INTO professionals (id, clinic_id, name, role, avatar_url, commission_pct, created_at)
+          VALUES (?, ?, ?, 'Profissional', '', 0, ?)`).run(professionalId,clinicId,name,nowIso);
+        db.prepare("UPDATE clinic_members SET professional_id = ?, accesses = 'gestao,profissional' WHERE user_id = ? AND clinic_id = ?")
+          .run(professionalId,userId,clinicId);
+      }
+      ({rawToken} = createSession(db,userId,req));
+      db.exec("RELEASE initial_account");
+    } catch (error) {
+      db.exec("ROLLBACK TO initial_account; RELEASE initial_account");
+      throw error;
+    }
     setSessionCookie(req, res, rawToken);
     audit(db, req, "auth.setup", { userId, status: 201 });
 

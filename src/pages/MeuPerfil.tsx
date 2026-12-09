@@ -19,6 +19,7 @@ export function MeuPerfil({theme,onToggleTheme,onSaved}: {
   const [legacyRegistry,setLegacyRegistry] = useState("");
   const [message,setMessage] = useState<{ok:boolean;text:string}|null>(null);
   const [saving,setSaving] = useState(false);
+  const [uploadingPhoto,setUploadingPhoto] = useState(false);
 
   function fill(value:Perfil) {
     setProfile(value);
@@ -61,6 +62,30 @@ export function MeuPerfil({theme,onToggleTheme,onSaved}: {
     } finally {setSaving(false);}
   }
 
+  async function uploadPhoto(file?: File) {
+    if (!file || uploadingPhoto) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || !file.size || file.size>5*1024*1024) {
+      setMessage({ok:false,text:"Escolha uma foto JPG, PNG ou WebP de até 5 MB."});
+      return;
+    }
+    setUploadingPhoto(true);
+    setMessage(null);
+    try {
+      const dataBase64 = await new Promise<string>((resolve,reject)=>{
+        const reader = new FileReader();
+        reader.onload = ()=>resolve(String(reader.result).split(",")[1] || "");
+        reader.onerror = ()=>reject(new Error("Não foi possível ler a foto."));
+        reader.readAsDataURL(file);
+      });
+      const {avatarUrl} = await api.admin.minhaFoto({name:file.name,mime:file.type,dataBase64});
+      setProfile(current=>current ? {...current,user:{...current.user,avatarUrl}} : current);
+      setMessage({ok:true,text:"Foto do perfil salva."});
+      onSaved?.();
+    } catch (error) {
+      setMessage({ok:false,text:(error as Error).message});
+    } finally {setUploadingPhoto(false);}
+  }
+
   async function logoutAll() {
     try {
       const response=await fetch("/api/auth/logout-all",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin"});
@@ -80,6 +105,17 @@ export function MeuPerfil({theme,onToggleTheme,onSaved}: {
     <form className="av-profile-grid" onSubmit={event=>void save(event)}>
       <section className="panel av-profile-card">
         <h2>Dados da conta</h2>
+        <div className="av-profile-photo">
+          {profile.user.avatarUrl && <img src={profile.user.avatarUrl} alt="Foto do perfil"/>}
+          <label className="field-label">
+            {uploadingPhoto ? "Enviando foto…" : "Foto do perfil"}
+            <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingPhoto}
+              onChange={event=>{
+                void uploadPhoto(event.target.files?.[0]);
+                event.target.value="";
+              }}/>
+          </label>
+        </div>
         <label className="field-label">Nome completo
           <input className="input" autoComplete="name" value={name} maxLength={120} minLength={3} required onChange={event=>setName(event.target.value)}/>
         </label>

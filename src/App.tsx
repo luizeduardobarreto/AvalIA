@@ -10,13 +10,14 @@ import {
   type OverviewResponse,
 } from "./lib/api";
 import { navigate, useRoute } from "./lib/router";
-import { SPACES, accessesOf, professionalIdOf, readSpace, saveSpace, sectionAllowed, type Access } from "./lib/spaces";
+import { SPACES, accessesOf, sectionAllowed, type Access } from "./lib/spaces";
 import { AdminShell, type AdminShellBadges } from "./components/AdminShell";
 import { AuthGate } from "./components/AuthGate";
 import { AvaliaLogo } from "./components/AvaliaLogo";
 import { ClinicalWorkspace } from "./pages/ClinicalWorkspace";
 import { ClinicalSettings } from "./pages/ClinicalSettings";
 const ReportSettings = lazy(() => import("./pages/ReportSettings"));
+const AssessmentCenter = lazy(() => import("./pages/AssessmentCenter"));
 const ClinicalDashboard = lazy(() => import("./pages/ClinicalDashboard"));
 const MeuPerfil = lazy(() => import("./pages/MeuPerfil").then((m) => ({ default: m.MeuPerfil })));
 
@@ -79,26 +80,9 @@ export const App: React.FC = () => {
   // Espacos por equipe: o menu mostra so o espaco escolhido; a rota respeita a soma dos acessos.
   const verComo = useMemo(() => readVerComo(), []);
   const accesses = useMemo<Access[]>(() => accessesOf(adminCtx?.clinics, adminCtx?.clinic?.id), [adminCtx]);
-  const [space, setSpaceState] = useState<Access>("gestao");
+  const space = accesses[0] || "recepcao";
   useEffect(() => {
-    if (adminCtx?.clinic?.id) setSpaceState(readSpace(adminCtx.clinic.id, accesses));
-  }, [adminCtx?.clinic?.id, accesses]);
-  const changeSpace = useCallback(
-    (next: Access) => {
-      setSpaceState(next);
-      saveSpace(adminCtx?.clinic?.id, next);
-      if (route.kind === "admin" && !SPACES[next].sections.includes(route.section)) navigate(`/admin/${SPACES[next].home}`);
-    },
-    [adminCtx?.clinic?.id, route],
-  );
-  useEffect(() => {
-    if (route.kind !== "admin" || !adminCtx || !accesses.includes(space)) return;
-    if (SPACES[space].sections.includes(route.section)) return;
-    const other = accesses.find((a) => SPACES[a].sections.includes(route.section));
-    if (other) {
-      setSpaceState(other);
-      saveSpace(adminCtx.clinic?.id, other);
-    } else if (!sectionAllowed(accesses, route.section)) {
+    if (route.kind === "admin" && adminCtx && !sectionAllowed(accesses, route.section)) {
       navigate(`/admin/${SPACES[space].home}`, { replace: true });
     }
   }, [route, adminCtx, accesses, space]);
@@ -237,12 +221,11 @@ export const App: React.FC = () => {
     <AdminShell
       section={route.section}
       user={adminCtx?.user || auth.user}
-      professionalName={adminCtx?.professionals.find(prof=>prof.id===adminCtx.professionalId)?.name}
+      professional={adminCtx?.professionals.find(prof=>prof.id===adminCtx.professionalId)}
       clinic={adminCtx?.clinic || auth.clinics?.[0] || null}
       clinics={adminCtx?.clinics || auth.clinics || []}
       space={space}
       accesses={accesses}
-      onSpaceChange={changeSpace}
       theme={theme}
       badges={badges}
       onSelectClinic={handleSelectClinic}
@@ -277,6 +260,7 @@ export const App: React.FC = () => {
         <Suspense fallback={<ModuleFallback />}>
           {!sectionAllowed(accesses,route.section) ? <ModuleFallback /> :
             route.section === "dashboard" ? <ClinicalDashboard key={adminCtx.clinic.id} clinicId={adminCtx.clinic.id} /> :
+            route.section === "avaliacoes" ? <AssessmentCenter key={adminCtx.clinic.id} clinicId={adminCtx.clinic.id} /> :
             route.section === "perfil" ? <MeuPerfil key={adminCtx.clinic.id} theme={theme} onToggleTheme={toggleTheme} onSaved={refreshActive} /> :
             route.section === "preferencias" ? <ReportSettings key={adminCtx.clinic.id} clinicId={adminCtx.clinic.id} /> :
             route.section === "configuracoes" ? <ClinicalSettings context={adminCtx} /> :

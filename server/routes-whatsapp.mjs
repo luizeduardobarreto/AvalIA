@@ -91,6 +91,13 @@ export function createWhatsAppAdminRouter(db, wa, ai, team) {
   const router = express.Router();
   router.use(createRequireAuth(db));
   router.use(createActiveClinicMiddleware(db));
+  router.use((req, res, next) => {
+    if (req.clinicAccesses?.has("gestao") && !req.verComo) return next();
+    return res.status(403).json({ error: "O WhatsApp da clínica é exclusivo da gestão.", code: "FORBIDDEN" });
+  });
+  router.use(["/agents", "/ai", "/team/settings", "/simulador", "/conversations/:id/ai-draft", "/conversations/:id/ai"], (_req, res) => {
+    return res.status(404).json({ error: "Recurso indisponível.", code: "NOT_FOUND" });
+  });
 
   // Conversa da clinica ativa que esta pessoa pode ver (setor). Fora do alcance = "nao existe".
   const getContact = (req, id = req.params.id) => {
@@ -522,7 +529,7 @@ export function createWhatsAppAdminRouter(db, wa, ai, team) {
       const opts = { by: req.user };
       if ("userId" in body) opts.userId = body.userId ? String(body.userId) : null;
       if ("departmentId" in body) opts.departmentId = body.departmentId ? String(body.departmentId) : null;
-      if (body.agentId) opts.agentId = String(body.agentId);
+      if (body.agentId) return res.status(400).json({ error: "Selecione uma pessoa ou setor.", code: "INVALID_ASSIGNEE" });
       team.assign(req.clinic.id, contact.id, opts);
       // Uma pessoa assumiu: a IA sai de cena nesta conversa.
       if (opts.userId) team.pauseAi(req.clinic.id, contact.id);

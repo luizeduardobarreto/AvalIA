@@ -17,7 +17,7 @@ const plainExtensions = [StarterKit];
 export function RichContent({html, text}: {html?: string; text?: string}) {
   return html ? <div className="av-rich-content" dangerouslySetInnerHTML={{__html:DOMPurify.sanitize(html)}} /> : <div style={{whiteSpace:'pre-wrap'}}>{text}</div>;
 }
-export function RichTextEditor({label, value, disabled, allowImages, sidePanel, onChange}: {label:string; value:string; disabled?:boolean; allowImages?:boolean; sidePanel?:(editor:Editor)=>React.ReactNode; onChange:(html:string,text:string)=>void}) {
+export function RichTextEditor({label, value, disabled, allowImages, allowHeadings, sidePanel, onChange}: {label:string; value:string; disabled?:boolean; allowImages?:boolean; allowHeadings?:boolean; sidePanel?:(editor:Editor)=>React.ReactNode; onChange:(html:string,text:string)=>void}) {
   const editor=useEditor({extensions:allowImages ? reportExtensions : plainExtensions,content:value,editable:!disabled,editorProps:{attributes:{role:'textbox','aria-label':label,'aria-multiline':'true'}},onUpdate:({editor})=>onChange(editor.getHTML(),editor.getText())});
   useEffect(()=>{ if(editor && value!==editor.getHTML()) editor.commands.setContent(value,{emitUpdate:false}); },[editor,value]);
   useEffect(()=>{editor?.setEditable(!disabled, false);},[editor,disabled]);
@@ -50,11 +50,13 @@ export function RichTextEditor({label, value, disabled, allowImages, sidePanel, 
     <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().toggleOrderedList().run()}>Lista numerada</button>
     <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().undo().run()}>Desfazer</button>
     <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().redo().run()}>Refazer</button>
-    {allowImages && <>
+    {(allowImages || allowHeadings) && <>
       <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().toggleHeading({level:2}).run()}>Título</button>
       <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().toggleHeading({level:3}).run()}>Subtítulo</button>
       <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().setParagraph().run()}>Parágrafo</button>
       <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().toggleUnderline().run()}>Sublinhar</button>
+    </>}
+    {allowImages && <>
       <button type="button" disabled={disabled} onClick={()=>editor.chain().focus().insertContent([{type:'reportPageBreak'},{type:'paragraph'}]).run()}>Quebra de página</button>
     </>}
     {allowImages && <label className="btn btn-secondary btn-sm">Inserir imagem

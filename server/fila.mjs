@@ -769,13 +769,19 @@ export function createFilaRouter(db, { requireAuth, activeClinic, examesDir, ai 
     return res.json({ exam: formatExam(getExam(req), req) });
   });
 
+  function storedPatientFile(root, row) {
+    const ext = ALLOWED_FILE[row.file_mime];
+    if (!row.file_path || !ext || !/^[\w-]+$/.test(row.id)) return null;
+    // Os arquivos são gravados com o ID do registro. O diretório pode mudar numa restauração.
+    return path.resolve(root,row.clinic_id.replace(/[^\w-]/g, ""),row.id+ext);
+  }
+
   router.get("/exames/:id/arquivo", (req, res) => {
     if (!hasClinicalAccess(req)) return deny(res, "O resultado do exame é visto pela equipe clínica.");
     const e = getExam(req);
     if (!e || !e.file_path) return res.status(404).json({ error: "Sem arquivo.", code: "NOT_FOUND" });
-    const root = path.resolve(examesDir);
-    const fp = path.resolve(e.file_path);
-    if (!fp.startsWith(root + path.sep) || !fs.existsSync(fp)) return res.status(404).json({ error: "Arquivo não encontrado.", code: "NOT_FOUND" });
+    const fp = storedPatientFile(examesDir,e);
+    if (!fp || !fs.existsSync(fp)) return res.status(404).json({ error: "Arquivo não encontrado.", code: "NOT_FOUND" });
     return sendPatientFile(res, fp, e.file_mime, e.file_name || "resultado");
   });
 
@@ -836,9 +842,8 @@ export function createFilaRouter(db, { requireAuth, activeClinic, examesDir, ai 
     if (!hasClinicalAccess(req)) return deny(res, "Anexos do atendimento são vistos pela equipe clínica.");
     const a = getAnexo(req);
     if (!a) return res.status(404).json({ error: "Anexo não encontrado.", code: "NOT_FOUND" });
-    const root = path.resolve(anexosRoot);
-    const fp = path.resolve(a.file_path);
-    if (!fp.startsWith(root + path.sep) || !fs.existsSync(fp)) return res.status(404).json({ error: "Arquivo não encontrado.", code: "NOT_FOUND" });
+    const fp = storedPatientFile(anexosRoot,a);
+    if (!fp || !fs.existsSync(fp)) return res.status(404).json({ error: "Arquivo não encontrado.", code: "NOT_FOUND" });
     return sendPatientFile(res, fp, a.file_mime, a.file_name);
   });
 
@@ -848,8 +853,8 @@ export function createFilaRouter(db, { requireAuth, activeClinic, examesDir, ai 
     if (!a) return res.status(404).json({ error: "Anexo não encontrado.", code: "NOT_FOUND" });
     if (a.created_by_user !== req.user.id && !hasAccess(req, "gestao")) return deny(res, "Só quem anexou ou a gestão apaga este arquivo.");
     db.prepare("DELETE FROM anexos WHERE id = ?").run(a.id);
-    const fp = path.resolve(a.file_path);
-    if (fp.startsWith(path.resolve(anexosRoot) + path.sep)) fs.rmSync(fp, { force: true });
+    const fp = storedPatientFile(anexosRoot,a);
+    if (fp) fs.rmSync(fp, { force: true });
     audit(db, req, "patient.file_removed", { meta: { patientId: a.patient_id, anexoId: a.id } });
     return res.json({ ok: true });
   });

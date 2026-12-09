@@ -54,7 +54,7 @@ export function conversationScope(req, alias = "c") {
   };
 }
 
-export function createAtendimentoService(db, wa, { ai = null } = {}) {
+export function createAtendimentoService(db, wa, { ai = null, useRules = true } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS wa_departments (
       id TEXT PRIMARY KEY,
@@ -92,6 +92,7 @@ export function createAtendimentoService(db, wa, { ai = null } = {}) {
   // ---------------------------------------------------------------------------
 
   function getSettings(clinicId) {
+    if (!useRules) return {...TEAM_DEFAULTS, reopenKeepsAttendant: false, closingMessage: ""};
     const row = db.prepare("SELECT settings_json FROM wa_team_settings WHERE clinic_id = ?").get(clinicId);
     let cur = {};
     try {

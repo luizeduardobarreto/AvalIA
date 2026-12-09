@@ -1,18 +1,21 @@
+import {AssessmentPatientPicker} from './AssessmentPatientPicker';
+import {AssessmentTemplateEditor} from './AssessmentTemplateEditor';
+import {assessmentPath,type AssessmentPatient,type AssessmentTemplate} from '../lib/assessments';
+import {navigate} from '../lib/router';
 import {useEffect, useState} from 'react';
 import {api} from '../lib/api';
-import {dassItems, defaultReportAppearance, scaredParentItems, instruments, type Application, type Assessment, type AssessmentSummary, type Instrument, type ReportResult, type ReportSigner} from '../lib/assessments';
-import {formContextLabels, formatFormContext} from '../lib/assessmentForms';
+import {defaultReportAppearance, instruments, type Application, type Assessment, type AssessmentSummary, type Instrument, type ReportResult, type ReportSigner} from '../lib/assessments';
+import {formContextLabels, formSections, formatFormContext} from '../lib/assessmentForms';
 import {RichTextEditor} from './RichTextEditor';
 import {ReportResultsContext,ResultTable} from './ReportResults';
 import {AssessmentReport,resultLabel} from './AssessmentReport';
 import '../styles/assessments.css';
 
-const instrumentGroups = {
-  barkley:{label:'Barkley',versions:[['family','Pais / família'],['school','Escola / professores']]},
-  dass:{label:'DASS-21',versions:[['dass21','Autorrelato']]},
-  scared:{label:'SCARED',versions:[['scaredParent','Pais / cuidadores']]},
-} as const;
-type InstrumentGroup = keyof typeof instrumentGroups;
+const instrumentGroups = new Map<string,Instrument[]>();
+for (const id of Object.keys(instruments) as Instrument[]) {
+  const group = instruments[id].group;
+  instrumentGroups.set(group,[...(instrumentGroups.get(group) ?? []),id]);
+}
 
 function applicationResults(assessment:Assessment, own=false): Record<string,ReportResult> {
   return Object.fromEntries(assessment.applications.flatMap(app=>
@@ -64,24 +67,26 @@ function ApplicationForm({application, locked, onChange, onRemove}: {
           </select>
         </label>}
       </fieldset>
-      {dass ? <p>Última semana. 0: não se aplicou, 1: em algum grau, 2: em grau considerável, 3: muito ou na maioria do tempo.</p>
-        : scared ? <p>Considere os últimos 3 meses. 0: nunca ou raramente, 1: algumas vezes, 2: bastante ou frequentemente.</p>
-        : <p>Transcreva as respostas do formulário de origem. Na escala de frequência: 0 a 3. No bloco de conduta da Família: Não ou Sim.</p>}
-      <fieldset disabled={locked} className="av-assessment-items">
-        {answers.map((answer,i) => {
-          const binary = instrument === 'family' && i >= 26;
-          return <label key={i} className="av-assessment-item">
-            <span>{dass ? `${i+1}. ${dassItems[i]}` : scared ? `${i+1}. ${scaredParentItems[i]}` : binary ? `Conduta · item ${i-25}` : `Sintomas · item ${i+1}`}</span>
-            <select className="input" aria-label={binary ? `Conduta ${i-25}` : `Item ${i+1}`} value={answer ?? ''} onChange={e=>{
-              const value = e.target.value;
-              update({answers:answers.map((old,j)=>i===j ? value === '' ? null : Number(value) : old)});
-            }}>
-              <option value="">Em branco</option>
-              {(binary?[0,1]:scared?[0,1,2]:[0,1,2,3]).map(option=><option key={option} value={option}>{binary ? option===1?'Sim':'Não' : option}</option>)}
-            </select>
-          </label>;
-        })}
-      </fieldset>
+      {formSections[instrument].filter(section=>!section.context).map(section=><section key={section.title}>
+        <h4>{section.title}</h4>
+        <p className="page-sub">{section.instructions}</p>
+        <fieldset disabled={locked} className="av-assessment-items">
+          {section.items.map((item,index)=>{
+            const position = section.start+index;
+            return <label key={position} className="av-assessment-item">
+              <span>{instrument==='bpi01' ? item : `${position+1}. ${item}`}</span>
+              <select className="input" aria-label={`Item ${position+1}`} value={answers[position] ?? ''} onChange={event=>{
+                const value = event.target.value;
+                update({answers:answers.map((old,i)=>i===position ? value === '' ? null : Number(value) : old)});
+              }}>
+                <option value="">Em branco</option>
+                {section.choices.map((choice,i)=><option key={i} value={i}>{choice}</option>)}
+              </select>
+            </label>;
+          })}
+        </fieldset>
+      </section>)}
+
     </>}
     {application.rows ? <>
       {application.age != null && !dass && <p>Idade na aplicação: {application.age} anos</p>}
@@ -108,9 +113,13 @@ export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onCl
   const [source,setSource] = useState('');
   const [external,setExternal] = useState<Record<string,ReportResult>>({});
   const [chosen,setChosen] = useState('');
-  const [group,setGroup] = useState<InstrumentGroup|''>('');
+  const [group,setGroup] = useState('');
   const [version,setVersion] = useState<Instrument|''>('');
   const [share,setShare] = useState<Record<string,string>>({});
+  const [templateEditor,setTemplateEditor] = useState<Partial<AssessmentTemplate>|null>(null);
+  const [copyOpen,setCopyOpen] = useState(false);
+  const [destination,setDestination] = useState<AssessmentPatient|null>(null);
+  const [includeText,setIncludeText] = useState(false);
   const [parts,setParts] = useState({table:true,chart:false});
 
   useEffect(()=>{
@@ -120,7 +129,7 @@ export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onCl
     ]).then(([result,initial])=>{
       if (!active) return;
       setList(result.assessments);setName(result.patientName);setSigner(result.signer);
-      if (initial) {setDraft(migrateReport(initial));setTab(initial.finalizedAt?'report':'analysis');}
+      if (initial) {setDraft(migrateReport(initial));setTab(initial.finalizedAt || (!initial.applications.length && initial.report) ? 'report' : 'analysis');}
     }).catch(error=>{if (active) setError(error.message);}).finally(()=>{if (active) setBusy(false);});
     return ()=>{active=false;};
   },[patientId,clinicId,initialAssessmentId]);
@@ -131,8 +140,8 @@ export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onCl
     try {
       const loaded = id ? await api.admin.getAssessment(patientId,id,clinicId) : await api.admin.createAssessment(patientId,clinicId);
       setDraft(migrateReport(loaded));
-      setTab(loaded.finalizedAt?'report':'analysis');
-      setPreview(false);setExternal({});setSource('');setChosen('');
+      setTab(loaded.finalizedAt || (!loaded.applications.length && loaded.report) ? 'report' : 'analysis');
+      setPreview(false);setExternal({});setSource('');setChosen('');setTemplateEditor(null);setCopyOpen(false);
       setDirty(false);
     } catch (error) {setError((error as Error).message);}
     finally {setBusy(false);}
@@ -171,17 +180,17 @@ export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onCl
     } catch (error) {setError((error as Error).message);}
     finally {setBusy(false);}
   }
-  async function createForm() {
-    if (!draft || !version || busy) return;
+  async function createForm(instrument:Instrument|''=version) {
+    if (!draft || !instrument || busy) return;
     const current = dirty ? await save(false) : draft;
     if (!current) return;
     setBusy(true);setError('');
     try {
-      const result = await api.admin.createAssessmentForm(patientId,current,version,clinicId);
+      const result = await api.admin.createAssessmentForm(patientId,current,instrument,clinicId);
       setDraft(result.assessment);
       setList(existing=>[result.assessment,...existing.filter(item=>item.id!==current.id)]);
       setShare(previous=>({...previous,[result.formId]:window.location.origin+'/responder-avaliacao#'+result.token}));
-      setStatus('Link criado. Compartilhe com o respondente antes de sair da avaliação.');
+      setStatus('Link criado. Você pode reabri-lo nesta avaliação enquanto o convite estiver ativo.');
     } catch (failure) {setError((failure as Error).message);}
     finally {setBusy(false);}
   }
@@ -236,6 +245,32 @@ export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onCl
     } catch (error) {setError((error as Error).message);}
     finally {setBusy(false);}
   }
+  function openTemplateEditor() {
+    if (!draft) return;
+    const doc = new DOMParser().parseFromString(draft.report,'text/html');
+    const headings = [...doc.querySelectorAll('h1,h2,h3')].map(heading=>heading.outerHTML+'<p></p>').join('');
+    setTemplateEditor({report:headings,instruments:[...new Set(draft.applications.map(app=>app.instrument))]});
+    setCopyOpen(false);
+  }
+  async function copyToPatient() {
+    if (!draft?.finalizedAt || !destination || busy) return;
+    setBusy(true);setError('');
+    try {
+      const copy = await api.admin.createAssessment(destination.id,clinicId,{copyReportFrom:draft.id,includeText});
+      navigate(assessmentPath(destination.id,copy.id));
+    } catch (failure) {setError((failure as Error).message);}
+    finally {setBusy(false);}
+  }
+  async function recoverLink(formId:string) {
+    if (!draft || busy) return;
+    setBusy(true);setError('');
+    try {
+      const {token} = await api.admin.assessmentFormLink(patientId,draft.id,formId,clinicId);
+      setShare(previous=>({...previous,[formId]:window.location.origin+'/responder-avaliacao#'+token}));
+    } catch (failure) {setError((failure as Error).message);}
+    finally {setBusy(false);}
+  }
+
   async function editableCopy() {
     if (!draft || busy) return;
     setBusy(true);setError('');
@@ -319,18 +354,19 @@ export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onCl
           <div className="av-assessment-fields">
             <label className="field-label">Instrumento
               <select className="input" disabled={locked} value={group} onChange={event=>{
-                const next = event.target.value as InstrumentGroup|'';
+                const next = event.target.value;
+                const versions = instrumentGroups.get(next) ?? [];
                 setGroup(next);
-                setVersion(next && instrumentGroups[next].versions.length===1 ? instrumentGroups[next].versions[0][0] : '');
+                setVersion(versions.length===1 ? versions[0] : '');
               }}>
                 <option value="">Selecione o instrumento</option>
-                {Object.entries(instrumentGroups).map(([id,item])=><option key={id} value={id}>{item.label}</option>)}
+                {[...instrumentGroups.keys()].map(id=><option key={id} value={id}>{id}</option>)}
               </select>
             </label>
             {group && <label className="field-label">Versão
               <select className="input" disabled={locked} value={version} onChange={event=>setVersion(event.target.value as Instrument|'')}>
                 <option value="">Selecione a versão</option>
-                {instrumentGroups[group].versions.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+                {instrumentGroups.get(group)?.map(id=><option key={id} value={id}>{instruments[id].version}</option>)}
               </select>
             </label>}
           </div>
@@ -338,11 +374,12 @@ export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onCl
             <button className="btn btn-secondary" disabled={locked || !version || atCapacity} onClick={()=>{
               if (!version) return;
               edit({...draft,applications:[...draft.applications,{id:crypto.randomUUID(),instrument:version,
-                date:new Date().toLocaleDateString('sv-SE'),informant:version==='dass21'?'Paciente':'',normSex:'',
+                date:new Date().toLocaleDateString('sv-SE'),informant:instruments[version].self?'Paciente':'',normSex:'',
                 answers:Array(instruments[version].size).fill(null),table:false,chart:false}]});
             }}>Preencher manualmente</button>
-            <button className="btn btn-primary" disabled={locked || !version || atCapacity} onClick={()=>void createForm()}>Gerar link online</button>
+            <button className="btn btn-primary" disabled={locked || !version || !instruments[version].online || atCapacity} onClick={()=>void createForm()}>Gerar link online</button>
           </div>
+          {version && !instruments[version].online && <p className="page-sub">Versão para registro profissional a partir da ficha de referência.</p>}
         </>}
       </section>
       {invites.length>0 && <section className="panel av-assessment-panel av-form-invites">
@@ -357,9 +394,12 @@ export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onCl
             <div className="av-assessment-actions"><strong>{instruments[form.instrument].label}</strong><span>{state}</span>
               {state==='Aguardando resposta' && !draft.finalizedAt && <button className="btn btn-secondary btn-sm" disabled={busy}
                 onClick={()=>void revokeForm(form.id)}>Cancelar link</button>}
+              {(state==='Expirado' || state==='Cancelado') && !draft.finalizedAt && <button className="btn btn-secondary btn-sm" disabled={busy || atCapacity}
+                onClick={()=>void createForm(form.instrument)}>Gerar novo link</button>}
             </div>
             {state==='Aguardando resposta' && <>
               <p className="page-sub">Expira em {new Date(form.expiresAt).toLocaleDateString('pt-BR')}. O respondente confirma a data de nascimento para abrir.</p>
+              {!url && <button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>void recoverLink(form.id)}>Mostrar link</button>}
               {url && <>
                 <label className="field-label">Link do formulário<input className="input" readOnly value={url} onFocus={event=>event.target.select()}/></label>
                 <div className="av-assessment-actions">
@@ -420,8 +460,25 @@ export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onCl
             <button className="btn btn-primary" disabled={locked || !ready} onClick={()=>{setError('');setReview(true);setPreview(true);}}>Finalizar relatório</button>
           </>}
           {draft.finalizedAt && <button className="btn btn-secondary" disabled={busy} onClick={()=>void editableCopy()}>Criar cópia editável</button>}
+          {draft.finalizedAt && <button className="btn btn-secondary" disabled={busy} onClick={()=>{
+            setCopyOpen(!copyOpen);setTemplateEditor(null);setDestination(null);setIncludeText(false);
+          }}>Copiar para outro paciente</button>}
+          <button className="btn btn-secondary" disabled={busy} onClick={openTemplateEditor}>Salvar como modelo</button>
           {!preview && <button className="btn btn-secondary" onClick={()=>setPreview(true)}>Prévia A4</button>}
         </footer>
+        {copyOpen && <section className="panel av-assessment-panel">
+          <h2>Copiar para outro paciente</h2>
+          <p className="page-sub">A cópia cria um rascunho com os títulos e a formatação. Aplicações, respostas, tabelas de resultados, imagens e assinatura do relatório ficam no original. Revise os títulos antes de reutilizar.</p>
+          <AssessmentPatientPicker clinicId={clinicId} excludedId={patientId} selected={destination} onChange={setDestination} disabled={busy}/>
+          <label><input type="checkbox" checked={includeText} disabled={busy} onChange={event=>setIncludeText(event.target.checked)}/>
+            {' '}Incluir o texto do relatório. Revise nomes e dados do paciente anterior antes de usar a cópia.</label>
+          <div className="av-assessment-actions">
+            <button className="btn btn-primary" disabled={busy || !destination} onClick={()=>void copyToPatient()}>Criar rascunho no destino</button>
+            <button className="btn btn-secondary" disabled={busy} onClick={()=>setCopyOpen(false)}>Cancelar</button>
+          </div>
+        </section>}
+        {templateEditor && <AssessmentTemplateEditor clinicId={clinicId} initial={templateEditor} onClose={()=>setTemplateEditor(null)}
+          onSaved={()=>{setTemplateEditor(null);setStatus('Modelo salvo na Central de Avaliações.');}}/>}
         {preview && <AssessmentReport key={draft.finalizedAt ?? 'draft'} title={draft.title} patient={name}
           signer={review?signer:draft.signer} appearance={draft.appearance} html={draft.report} results={results}
           onClose={closePreview} onSign={review?print=>void signReport(print):undefined} busy={busy}

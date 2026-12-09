@@ -110,3 +110,7 @@
   .av-public-form { width: calc(100% - 1rem); margin: .5rem auto; }
   .av-public-buttons .btn { flex: 1 0 auto; }
 }
+
+.av-assessment-item { grid-template-columns:minmax(0,1fr) minmax(200px, 36%); }
+.av-assessment-item select { width:100%; min-width:0; }
+@media (max-width:560px) { .av-assessment-item { grid-template-columns:minmax(0,1fr); gap:8px; } }

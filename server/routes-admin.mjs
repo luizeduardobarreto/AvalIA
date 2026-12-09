@@ -2393,11 +2393,11 @@ export function createAdminRouter(db) {
 
     db.prepare(`
       INSERT INTO patients (
-        id, clinic_id, name, phone, email, cpf, birth_date, stage,
+        id, clinic_id, name, phone, email, cpf, birth_date, guardian_1_name, guardian_2_name, stage,
         estimated_value_cents, source, utm_source, utm_campaign,
         allergies, medications, blood_type, chief_complaint,
         tags_json, stage_history_json, notes, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       patientId,
       clinic.id,
@@ -2406,6 +2406,8 @@ export function createAdminRouter(db) {
       String(body.email || "").trim().toLowerCase().slice(0, 140),
       String(body.cpf || "").replace(/\D/g, "").slice(0, 14),
       String(body.birthDate || "").trim().slice(0, 20),
+      typeof body.guardian1Name === "string" ? body.guardian1Name.trim().slice(0, 140) : "",
+      typeof body.guardian2Name === "string" ? body.guardian2Name.trim().slice(0, 140) : "",
       stage,
       Math.max(0, Number(body.estimatedValueCents ?? clinic.avg_ticket_cents ?? 0)),
       String(body.source || "manual").trim().slice(0, 60),
@@ -2440,6 +2442,8 @@ export function createAdminRouter(db) {
         email: row.email,
         cpf: row.cpf,
         birthDate: row.birth_date,
+        guardian1Name: row.guardian_1_name,
+        guardian2Name: row.guardian_2_name,
         stage: row.stage,
         estimatedValueCents: row.estimated_value_cents,
         source: row.source,
@@ -2578,6 +2582,8 @@ export function createAdminRouter(db) {
         email: pat.email,
         cpf: pat.cpf,
         birthDate: pat.birth_date,
+        guardian1Name: pat.guardian_1_name,
+        guardian2Name: pat.guardian_2_name,
         stage: pat.stage,
         estimatedValueCents: pat.estimated_value_cents,
         source: pat.source,
@@ -2683,6 +2689,8 @@ export function createAdminRouter(db) {
         email = ?,
         cpf = ?,
         birth_date = ?,
+        guardian_1_name = ?,
+        guardian_2_name = ?,
         stage = ?,
         estimated_value_cents = ?,
         source = ?,
@@ -2701,6 +2709,8 @@ export function createAdminRouter(db) {
       body.email !== undefined ? String(body.email).trim().toLowerCase().slice(0, 140) : current.email,
       body.cpf !== undefined ? String(body.cpf).replace(/\D/g, "").slice(0, 14) : current.cpf,
       body.birthDate !== undefined ? String(body.birthDate).trim().slice(0, 20) : current.birth_date,
+      typeof body.guardian1Name === "string" ? body.guardian1Name.trim().slice(0, 140) : current.guardian_1_name,
+      typeof body.guardian2Name === "string" ? body.guardian2Name.trim().slice(0, 140) : current.guardian_2_name,
       nextStage,
       body.estimatedValueCents !== undefined
         ? Math.max(0, Number(body.estimatedValueCents))
@@ -2730,6 +2740,8 @@ export function createAdminRouter(db) {
         email: updated.email,
         cpf: updated.cpf,
         birthDate: updated.birth_date,
+        guardian1Name: updated.guardian_1_name,
+        guardian2Name: updated.guardian_2_name,
         stage: updated.stage,
         estimatedValueCents: updated.estimated_value_cents,
         source: updated.source,

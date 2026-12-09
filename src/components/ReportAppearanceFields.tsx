@@ -2,7 +2,6 @@ import {useState} from 'react';
 import {defaultReportAppearance,type ReportAppearance} from '../lib/assessments';
 
 const assets = [
-  ['clinicLogo','Logotipo da clínica',500_000],
   ['letterhead','Papel timbrado A4',1_000_000],
   ['signatureImage','Imagem da assinatura',200_000],
   ['watermark','Marca d’água',500_000],
@@ -38,7 +37,7 @@ export function ReportAppearanceFields({value,disabled,onChange,onSaveDefault}: 
         <button type="button" className="btn btn-secondary btn-sm" onClick={()=>patch({[key]:''})}>Remover {label.toLocaleLowerCase('pt-BR')}</button></div>}
     </div>;
   }
-  function slider(label:string,key:'logoWidth'|'signatureWidth'|'watermarkWidth'|'watermarkOpacity'|'top'|'bottom'|'left'|'right',
+  function slider(label:string,key:'signatureWidth'|'watermarkWidth'|'watermarkOpacity'|'top'|'bottom'|'left'|'right',
     current:number,min:number,max:number,unit:string) {
     return <label className="field-label">{label} <output>{current}{unit}</output>
       <input type="range" min={min} max={max} value={current} onChange={e=>patch({[key]:Number(e.target.value)})}/>
@@ -72,8 +71,6 @@ export function ReportAppearanceFields({value,disabled,onChange,onSaveDefault}: 
         </select></label>
         {style('Estilo do cabeçalho','headerStyle')}
       </div>
-      {upload(assets[0])}
-      {value.clinicLogo && slider('Largura do logotipo','logoWidth',value.logoWidth ?? 36,20,65,' mm')}
       <label><input type="checkbox" checked={value.showBrand} onChange={e=>patch({showBrand:e.target.checked})}/> Mostrar marca AvalIA</label>
     </section>
     <section className="panel">
@@ -84,15 +81,15 @@ export function ReportAppearanceFields({value,disabled,onChange,onSaveDefault}: 
     </section>
     <section className="panel">
       <h2>Assinatura</h2>
-      {upload(assets[2])}
+      {upload(assets[1])}
       {value.signatureImage && slider('Largura da assinatura','signatureWidth',value.signatureWidth ?? 58,25,80,' mm')}
       {alignment('Posição da assinatura','signatureAlignment')}
       <label><input type="checkbox" checked={value.signatureLine!==false} onChange={e=>patch({signatureLine:e.target.checked})}/> Mostrar linha de assinatura</label>
     </section>
     <section className="panel">
       <h2>Papel e marca d’água</h2>
-      {upload(assets[1])}
-      {upload(assets[3])}
+      {upload(assets[0])}
+      {upload(assets[2])}
       {value.watermark && <div className="av-settings-grid">
         {slider('Opacidade','watermarkOpacity',value.watermarkOpacity ?? 12,0,50,'%')}
         {slider('Largura na folha','watermarkWidth',value.watermarkWidth ?? 55,25,85,'%')}

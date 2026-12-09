@@ -84,7 +84,7 @@ export default function ClinicalDashboard({clinicId}:{clinicId:string}) {
   const pending = data?.assessments.filter(item=>item.status!=='finalized') ?? [];
   const monthLabel = new Date(month+'-01T12:00:00').toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
   return <main className="av-workspace av-home">
-    <header className="page-head"><div><h1 className="page-title">Início</h1><p className="page-sub">Acompanhe suas avaliações, relatórios e lembretes.</p></div>
+    <header className="page-head"><div><h1 className="page-title">Dashboard</h1><p className="page-sub">Acompanhe suas avaliações, relatórios e lembretes.</p></div>
       <button className="btn btn-primary" onClick={()=>navigate('/admin/pacientes')}><Users size={17}/> Abrir prontuários</button>
     </header>
     {error && <p className="auth-error" role="alert">{error} <button className="btn btn-secondary btn-sm" onClick={()=>setReload(n=>n+1)}>Tentar novamente</button></p>}

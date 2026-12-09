@@ -1,14 +1,22 @@
 import {useEffect,useState} from 'react';
 import {api,formatDateBr} from '../lib/api';
-import {assessmentPath, type AssessmentCenter as CenterData, type AssessmentPatient, type AssessmentTemplate} from '../lib/assessments';
+import {type AssessmentCenter as CenterData, type AssessmentPatient, type AssessmentTemplate} from '../lib/assessments';
 import {navigate} from '../lib/router';
+import {AssessmentWorkspace} from '../components/AssessmentWorkspace';
 import {AssessmentTemplateEditor} from '../components/AssessmentTemplateEditor';
 import {AssessmentPatientPicker} from '../components/AssessmentPatientPicker';
 import '../styles/assessments.css';
 
-const nextStep={tests:'Aplicar ou completar instrumentos',waiting:'Aguardar formulários',report:'Revisar e montar relatório',finalized:'Relatório finalizado'};
+const stages = {
+  tests:{label:'Instrumentos pendentes',action:'Retomar instrumentos'},
+  waiting:{label:'Aguardando formulários',action:'Acompanhar respostas'},
+  report:{label:'Pronta para relatório',action:'Montar relatório'},
+  finalized:{label:'Finalizada',action:'Abrir relatório'},
+};
+const queuePath='/admin/avaliacoes';
+const evaluationPath=(patient:string,id:string)=>`${queuePath}/${encodeURIComponent(patient)}/${encodeURIComponent(id)}`;
 
-export default function AssessmentCenter({clinicId}:{clinicId:string}) {
+export default function AssessmentCenter({clinicId,patientId,assessmentId}:{clinicId:string;patientId?:string;assessmentId?:string}) {
   const [tab,setTab]=useState<'assessments'|'templates'>('assessments');
   const [data,setData]=useState<CenterData|null>(null);
   const [templates,setTemplates]=useState<AssessmentTemplate[]>([]);
@@ -23,7 +31,7 @@ export default function AssessmentCenter({clinicId}:{clinicId:string}) {
   const [error,setError]=useState('');
 
   useEffect(()=>{
-    if (tab!=='assessments') return;
+    if (tab!=='assessments' || assessmentId) return;
     const request=new AbortController();
     setData(null);setError('');
     const timer=window.setTimeout(()=>{
@@ -32,7 +40,7 @@ export default function AssessmentCenter({clinicId}:{clinicId:string}) {
         .catch(failure=>{if (!request.signal.aborted) setError(failure.message);});
     },200);
     return ()=>{request.abort();window.clearTimeout(timer);};
-  },[clinicId,tab,query,filter,page]);
+  },[clinicId,tab,query,filter,page,assessmentId]);
 
   useEffect(()=>{
     let active=true;
@@ -43,9 +51,12 @@ export default function AssessmentCenter({clinicId}:{clinicId:string}) {
 
   function begin(id='') {setTemplateId(id);setPatient(null);setStart(true);setTab('assessments');setError('');}
 
+  if (patientId && assessmentId) return <AssessmentWorkspace key={assessmentId} clinicId={clinicId} patientId={patientId}
+    initialAssessmentId={assessmentId} fromCenter onClose={()=>{setStart(false);navigate(queuePath);}}/>;
+
   return <main className="av-workspace av-assessment">
     <header className="page-head"><div><h1 className="page-title">Central de Avaliações</h1>
-      {data && <p className="page-sub">Responsável: {data.responsible}</p>}</div>
+      <p className="page-sub">Acompanhe instrumentos, formulários e relatórios por etapa.</p></div>
       <button className="btn btn-primary" onClick={()=>begin()} disabled={busy}>Nova avaliação</button>
     </header>
     <nav className="av-assessment-actions" aria-label="Central de Avaliações">
@@ -68,7 +79,7 @@ export default function AssessmentCenter({clinicId}:{clinicId:string}) {
             setBusy(true);setError('');
             try {
               const created=await api.admin.createAssessment(patient.id,clinicId,templateId?{templateId}:undefined);
-              navigate(assessmentPath(patient.id,created.id));
+              setStart(false);navigate(evaluationPath(patient.id,created.id));
             } catch (failure) {setError((failure as Error).message);}
             finally {setBusy(false);}
           }}>Criar avaliação</button>
@@ -80,22 +91,34 @@ export default function AssessmentCenter({clinicId}:{clinicId:string}) {
           <label className="field-label">Paciente ou título<input className="input" value={query} maxLength={120}
             onChange={event=>{setQuery(event.target.value);setPage(1);}}/></label>
           <label className="field-label">Situação<select className="input" value={filter} onChange={event=>{setFilter(event.target.value);setPage(1);}}>
-            <option value="draft">Em andamento</option><option value="finalized">Finalizadas</option><option value="all">Todas</option>
+            <option value="draft">Em andamento</option>
+            <option value="tests">Instrumentos pendentes</option>
+            <option value="waiting">Aguardando formulários</option>
+            <option value="report">Prontas para relatório</option>
+            <option value="finalized">Finalizadas</option>
+            <option value="all">Todas</option>
           </select></label>
         </div>
         {!data && !error && <p role="status">Carregando avaliações…</p>}
         {data && !data.items.length && <p className="page-sub">Nenhuma avaliação encontrada.</p>}
-        {data?.items.map(item=><article key={item.id} className="av-assessment-history-row">
-          <div><strong>{item.patientName}</strong><p>{item.title}</p>
-            <p className="page-sub">{nextStep[item.status]} · {formatDateBr(item.updatedAt)}</p>
-            {(item.pending>0 || item.received>0 || item.expired>0) && <p className="page-sub">
-              {item.pending} aguardando · {item.received} recebidos · {item.expired} expirados
-            </p>}
-          </div>
-          <button className="btn btn-secondary" onClick={()=>navigate(assessmentPath(item.patientId,item.id))}>
-            {item.finalizedAt?'Abrir relatório':'Retomar avaliação'}
-          </button>
-        </article>)}
+        {!!data?.items.length && <div className="av-assessment-queue">
+          <table className="data-table">
+            <thead><tr><th>Avaliação</th><th>Etapa</th><th>Atualizada em</th><th>Próxima ação</th></tr></thead>
+            <tbody>{data.items.map(item=><tr key={item.id}>
+              <td><strong>{item.title}</strong><span className="av-queue-meta">{item.patientName}</span></td>
+              <td><span className={`av-queue-stage av-queue-stage--${item.status}`}>{stages[item.status].label}</span>
+                {(item.pending>0 || item.received>0 || item.expired>0) && <span className="av-queue-meta">
+                  {item.pending} aguardando · {item.received} recebidos · {item.expired} expirados
+                </span>}
+              </td>
+              <td>{formatDateBr(item.updatedAt)}</td>
+              <td><button className="btn btn-secondary btn-sm" onClick={()=>navigate(evaluationPath(item.patientId,item.id))}>
+                  {stages[item.status].action}
+                </button>
+              </td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
         {data && data.pages>1 && <div className="av-assessment-actions">
           <button className="btn btn-secondary btn-sm" disabled={data.page===1} onClick={()=>setPage(data.page-1)}>Anterior</button>
           <span>{data.page} de {data.pages}</span>

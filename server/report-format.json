@@ -1,0 +1,7 @@
+{
+  "font": {"sans":"Sem serifa", "serif":"Com serifa", "mono":"Monoespaçada"},
+  "size": {"9":"9 pt", "11":"11 pt", "12":"12 pt", "14":"14 pt", "16":"16 pt", "20":"20 pt"},
+  "color": {"graphite":"Grafite", "blue":"Azul", "green":"Verde", "red":"Vermelho"},
+  "highlight": {"yellow":"Amarelo", "green":"Verde claro", "blue":"Azul claro"},
+  "align": {"left":"Esquerda", "center":"Centro", "right":"Direita", "justify":"Justificado"}
+}

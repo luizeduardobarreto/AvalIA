@@ -1,5 +1,6 @@
-import {aqItems,ataAreas,carsAreas,catItems,qrshParentItems,snapItems} from './additionalAssessmentItems';
-import {dassItems, scaredParentItems, type Instrument} from './assessments';
+import {aqItems,ataAreas,carsAreas,catItems,qrshParentItems,qrshTeacherItems,snapItems} from './additionalAssessmentItems';
+import {dassItems, scaredChildItems, scaredParentItems, type Instrument} from './assessments';
+import observationForms from '../../server/observation-forms.json';
 
 // Formulários fornecidos: Barkley e Murphy, pp. 82–88. Ordem pela posição na ficha.
 const familyItems = [
@@ -91,13 +92,41 @@ const schoolImpact = [
 
 export const formContextLabels: Record<Instrument,string[]> = {
   dass21:[], aq50:[], catq:[], snapParent:[], snapTeacher:[], qrshParent:[], carsBr:[], ata:[], ybocs:[], bpi01:[],
+  qrshTeacher2020:[], diva5Summary:[], sdqParentSummary:[], sdqTeacherSummary:[],
+  srsPreschoolSummary:[], srsSchoolSummary:[], srsAdultSelfSummary:[], srsAdultOtherSummary:[],
+  portageLocal:[], sociallySavvyLocal:[], ahsdInfanciaLocal:[],
+  qiiahsdAdultLocal:[
+    'Idade em que começou a ler frases','Leituras por interesse e horas por semana','Assuntos e atividades de interesse',
+    'Idade dos amigos mais próximos','Áreas em que se destacou na turma',
+    'Atividades artísticas ou esportivas de destaque','Distinções ou premiações','Horas semanais dedicadas a essas atividades',
+  ],
   scaredParent:['Relação com a criança','Escolaridade','Curso ou série','Tipo de instituição'],
+  scaredChild:[],
   family:['Relação com a criança','Idade em que percebeu os primeiros problemas',...familyImpact,
     'Item 13 de conduta — idade de início','Item 14 de conduta — número de vezes','Item 15 de conduta — idade de início'],
   school:['Classes em que leciona para a criança','Horas de observação em um dia letivo típico',...schoolImpact],
 };
 
-type Section = {title:string; instructions:string; items:string[]; choices:string[]; start:number; context?:boolean; supplemental?:boolean};
+type Section = {title:string; instructions:string; items:string[]; choices:string[]; start:number; context?:boolean; supplemental?:boolean; numberedItems?:boolean};
+function observationSections(instrument:keyof typeof observationForms,instructions:string,choices:string[]):Section[] {
+  let start = 0;
+  return observationForms[instrument].map(section=>{
+    const current = {...section,start,choices,instructions,numberedItems:true};
+    start += section.items.length;
+    return current;
+  });
+}
+const scaredChoices = ['Nunca ou raramente','Algumas vezes','Bastante ou frequentemente'];
+const scoreChoices = (max:number,min=0) => Array.from({length:max-min+1},(_,index)=>String(min+index));
+const qrshChoices = ['Não se aplica','Aplica-se um pouco','Certamente se aplica'];
+const sdqSummary:Section[] = [
+  {title:'Subescalas',instructions:'Transcreva os resultados da correção oficial para o informante selecionado.',start:0,choices:scoreChoices(10),
+    items:['Sintomas emocionais','Problemas de conduta','Hiperatividade','Problemas com colegas','Comportamento pró-social']},
+  {title:'Total de dificuldades',instructions:'Transcreva o total de dificuldades do mesmo resultado.',start:5,choices:scoreChoices(40),items:['Total de dificuldades']},
+];
+const srsSummary:Section[] = [
+  {title:'Resultado oficial',instructions:'Transcreva o escore T total do relatório da forma selecionada.',start:0,choices:scoreChoices(90,30),items:['Escore T total']},
+];
 const barkley = (items:string[],impact:string[],family:boolean):Section[] => [
   {title:'Comportamento',instructions:'Marque a opção que melhor descreve o comportamento da criança nos últimos seis meses.',items:items.slice(0,18),choices:frequency,start:0},
   {title:'Impacto nas atividades',instructions:'Indique com que frequência os problemas interferiram em cada área nos últimos seis meses.',items:impact,choices:frequency,start:2,context:true},
@@ -106,16 +135,33 @@ const barkley = (items:string[],impact:string[],family:boolean):Section[] => [
 ];
 
 export const formSections:Record<Instrument,Section[]> = {
+  portageLocal:observationSections('portageLocal','Registre o que foi observado. Use “Não avaliado” para os itens que ficaram fora desta avaliação.',
+    ['Não','Às vezes','Sim','Não avaliado']),
+  sociallySavvyLocal:observationSections('sociallySavvyLocal','Registre a frequência observada em cada habilidade.',
+    ['Raramente ou nunca','Em poucas ocasiões','Sem consistência','De forma consistente','Não se aplica']),
+  qiiahsdAdultLocal:observationSections('qiiahsdAdultLocal','Marque a frequência que melhor descreve a sua resposta.',
+    ['Nunca','Raramente','Às vezes','Frequentemente','Sempre']),
+  ahsdInfanciaLocal:observationSections('ahsdInfanciaLocal','Registre a frequência com que observou cada comportamento.',
+    ['Nunca','Algumas vezes','Sempre','Não observei']),
   aq50:[{title:'Autorrelato',instructions:'Indique em que medida concorda com cada afirmação.',items:aqItems,start:0,
     choices:['Concordo totalmente','Concordo ligeiramente','Discordo ligeiramente','Discordo totalmente']}],
   catq:[{title:'Interações sociais',instructions:'Escolha a resposta que melhor descreve suas experiências durante as interações sociais.',items:catItems,start:0,
     choices:['Discordo fortemente','Discordo','Discordo parcialmente','Nem concordo nem discordo','Concordo parcialmente','Concordo','Concordo fortemente']}],
-  snapParent:[{title:'Observação da família',instructions:'Avalie o comportamento da criança conforme o que você observou.',items:snapItems,start:0,
+  snapParent:[{title:'Observação da família',instructions:'Considere o comportamento da criança nos últimos seis meses, conforme suas observações.',items:snapItems,start:0,
     choices:['Nem um pouco','Só um pouco','Bastante','Demais']}],
-  snapTeacher:[{title:'Observação escolar',instructions:'Avalie o comportamento da criança conforme o que você observou na escola.',items:snapItems,start:0,
+  snapTeacher:[{title:'Observação escolar',instructions:'Considere o comportamento da criança na escola nos últimos seis meses, conforme suas observações.',items:snapItems,start:0,
     choices:['Nem um pouco','Só um pouco','Bastante','Demais']}],
   qrshParent:[{title:'Comportamentos observados',instructions:'Indique em que medida cada comportamento se aplica à criança.',items:qrshParentItems,start:0,
-    choices:['Não se aplica','Aplica-se um pouco','Certamente se aplica']}],
+    choices:qrshChoices}],
+  qrshTeacher2020:[{title:'Comportamentos observados na escola',instructions:'Indique em que medida cada comportamento se aplica ao aluno.',items:qrshTeacherItems,start:0,choices:qrshChoices}],
+  diva5Summary:[{title:'Contagens da entrevista em papel',instructions:'Após aplicar a DIVA-5 oficial para adultos, transcreva as quatro contagens da ficha corrigida. Registre a interpretação clínica no texto da avaliação.',start:0,choices:scoreChoices(9),
+    items:['Desatenção na idade adulta','Hiperatividade / impulsividade na idade adulta','Desatenção na infância','Hiperatividade / impulsividade na infância']}],
+  sdqParentSummary:sdqSummary,
+  sdqTeacherSummary:sdqSummary,
+  srsPreschoolSummary:srsSummary,
+  srsSchoolSummary:srsSummary,
+  srsAdultSelfSummary:srsSummary,
+  srsAdultOtherSummary:srsSummary,
   carsBr:[{title:'Áreas observadas',instructions:'Transcreva as pontuações da ficha original CARS-BR. As notas de cada área aceitam meios pontos.',items:carsAreas,start:0,
     choices:['1','1,5','2','2,5','3','3,5','4']}],
   ata:[
@@ -138,9 +184,8 @@ export const formSections:Record<Instrument,Section[]> = {
     'Não se aplicou de maneira alguma','Aplicou-se em algum grau, ou por pouco de tempo',
     'Aplicou-se em um grau considerável, ou por uma boa parte do tempo','Aplicou-se muito, ou na maioria do tempo',
   ]}],
-  scaredParent:[{title:'Últimos três meses',instructions:'Para cada frase, indique com que frequência ela descreveu a criança nos últimos três meses.',items:scaredParentItems,start:0,choices:[
-    'Nunca ou raramente','Algumas vezes','Bastante ou frequentemente',
-  ]}],
+  scaredParent:[{title:'Últimos três meses',instructions:'Para cada frase, indique com que frequência ela descreveu a criança nos últimos três meses.',items:scaredParentItems,start:0,choices:scaredChoices}],
+  scaredChild:[{title:'Últimos três meses',instructions:'Para cada frase, marque a resposta que melhor descreve como você se sentiu nos últimos três meses.',items:scaredChildItems,start:0,choices:scaredChoices}],
   family:barkley(familyItems,familyImpact,true),
   school:barkley(schoolItems,schoolImpact,false),
 };

@@ -14,6 +14,14 @@ export function installConsultationDrafts(router, db) {
   if (!columns.includes('rich_content_json')) db.exec("ALTER TABLE clinical_notes ADD COLUMN rich_content_json TEXT NOT NULL DEFAULT '{}'");
   if (!columns.includes('consultation_key')) db.exec('ALTER TABLE clinical_notes ADD COLUMN consultation_key TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_consultation_key ON clinical_notes(clinic_id, patient_id, consultation_key) WHERE consultation_key IS NOT NULL');
+  router.get('/consultation-drafts', (req,res) => {
+    if (!hasClinicalAccess(req)) return res.status(403).json({error:'Acesso clínico necessário.'});
+    const drafts = db.prepare(`SELECT p.id AS patientId,p.name AS patientName,d.updated_at AS updatedAt
+      FROM consultation_drafts d JOIN patients p ON p.id=d.patient_id AND p.clinic_id=d.clinic_id
+      WHERE d.clinic_id=? AND d.user_id=? AND p.archived_at IS NULL
+      ORDER BY d.updated_at DESC,p.id`).all(req.clinic.id,req.user.id);
+    res.json({drafts});
+  });
   router.use('/patients/:id/consultation-draft', (req,res,next) => {
     if (!hasClinicalAccess(req)) return res.status(403).json({error:'Acesso clínico necessário.'});
     const p = db.prepare('SELECT id FROM patients WHERE id=? AND clinic_id=?').get(req.params.id,req.clinic.id);

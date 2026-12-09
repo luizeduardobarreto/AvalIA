@@ -4,7 +4,7 @@ main { overflow-wrap:anywhere; }
 .av-document-sheet { position:relative; isolation:isolate; }
 .av-letterhead { margin:0; max-width:none; max-height:none; object-fit:fill; z-index:-1; pointer-events:none; }
 .av-document-custom-header { display:block; margin-bottom:.65em; }
-.av-document-centered { flex-direction:column; align-items:center !important; text-align:center; }
+.av-document-centered { text-align:center; }
 .av-document-footer { border-top:1px solid var(--paper-accent); text-align:center; color:#43566a; padding-top:.4em; margin-top:1.5em; white-space:pre-wrap; break-inside:avoid; }
 @media screen {
   body > .av-letterhead { display:none; }
@@ -12,11 +12,11 @@ main { overflow-wrap:anywhere; }
   .av-document-sheet > .av-letterhead { position:absolute; inset:0; width:100%; height:297mm; }
 }
 header { border-bottom: 2px solid var(--paper-accent); margin-bottom: 1.6em; padding-bottom: .75em; }
-.av-document-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; break-inside: avoid; }
-.av-document-header > div:first-child { min-width: 0; }
-.av-document-brand { display: flex; flex: none; align-items: center; gap: 5px; }
-.av-document-brand img { width: 29px; height: auto; margin: 0; }
-.av-document-brand img + img { width: 77px; }
+.av-document-header { --report-brand-width:111px; break-inside:avoid; }
+.av-document-logos { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:.9em; }
+.av-document-brand { display:grid; grid-template-columns:29fr 77fr; gap:5px; align-items:center; }
+.av-clinic-logo,.av-document-brand { flex:none; width:var(--report-brand-width); margin:0; }
+.av-document-brand img { width:100%; margin:0; }
 header h1 { margin: 0 0 .4em; font-size: 21pt; }
 article h1,article h2,article h3 { break-after: avoid; }
 p { margin: 0 0 .7em; orphans: 3; widows: 3; }
@@ -27,8 +27,10 @@ img { display: block; max-width: 100%; max-height: 180mm; object-fit: contain; b
 .av-result-table th,.av-result-table td { padding: .35em .55em; border: 1px solid #d4dce5; text-align: left; }
 .av-result-table th { background: #eef4f8; }
 .av-score-chart { margin: .65em 0; }
-.av-score-line { display: grid; grid-template-columns: 2fr 3fr 49px; gap: 8px; align-items: center; }
-.av-score-line svg { width: 100%; height: 8px; }
+.av-score-line { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px 10px; align-items:baseline; margin-top:.5em; break-inside:avoid; }
+.av-score-line span { text-align:end; }
+.av-score-line svg,.av-score-line small { grid-column:1/-1; }
+.av-score-line svg { width:100%; height:11px; }
 .av-result-missing { color: #a53821; }
 hr[data-page-break] { border: 0; border-top: 1px dashed #90abc2; margin: 2em 0; }
 @page { size:A4; margin:0; }
@@ -56,8 +58,6 @@ hr[data-page-break] { border: 0; border-top: 1px dashed #90abc2; margin: 2em 0; 
 .av-document-signer img { max-width:58mm; max-height:24mm; margin:0 0 .35em; }
 
 .av-document-contact { white-space:pre-wrap; margin-bottom:.85em; }
-.av-clinic-logo { width:var(--logo-width); max-height:25mm; object-fit:contain; object-position:left; margin:0 0 .65em; }
-.av-document-centered .av-clinic-logo { margin-inline:auto; object-position:center; }
 .av-style-plain,.av-no-line { border:0; }
 .av-style-band { border:0; padding:.55em; background:color-mix(in srgb,var(--paper-accent) 10%,white); }
 .av-document-signer img { max-width:var(--signature-width); }
@@ -79,4 +79,15 @@ hr[data-page-break] { border: 0; border-top: 1px dashed #90abc2; margin: 2em 0; 
 @media print {
   .av-document-sheet > .av-watermark { display:none; }
   body > .av-watermark { position:fixed; left:105mm; top:148.5mm; }
+}
+
+@media screen {
+  main { zoom:var(--preview-zoom,calc(var(--preview-fit,1) * var(--preview-scale,1))); }
+}
+@media screen and (max-width:825px) { main { --preview-fit:.73; } }
+@media screen and (max-width:620px) { main { --preview-fit:.53; } }
+@media screen and (max-width:435px) { main { --preview-fit:.4; } }
+@media screen and (max-width:340px) { main { --preview-fit:.34; } }
+@media screen {
+  .av-measuring .av-document-sheet { min-height:0; }
 }

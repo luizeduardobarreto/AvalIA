@@ -1,3 +1,4 @@
+import reportFormat from './report-format.json' with {type:'json'};
 import instruments from './instruments.json' with {type:'json'};
 import {encryptSecret,decryptSecret} from './secrets.mjs';
 import sanitizeHtml from 'sanitize-html';
@@ -12,6 +13,7 @@ const tokenDigest = token => createHash('sha256').update(token).digest('hex');
 const answerMax = (instrument, index) => {
   if (instrument==='family' && index>=26) return 1;
   if (instrument==='bpi01' && index>=52) return 3;
+  if ((instrument==='sdqParentSummary' || instrument==='sdqTeacherSummary') && index<5) return 10;
   return instruments[instrument].max;
 };
 const activeInvites = "assessment_id=? AND received_at IS NULL AND revoked_at IS NULL AND expires_at>?";
@@ -42,11 +44,10 @@ function reportAppearance(raw) {
     throw Error('Revise o texto, as margens e os arquivos da aparência do relatório.');
   }
   const appearance = {header,footer,accent,alignment,showBrand,letterhead,signatureImage,top,bottom,left,right};
-  for (const key of ['clinicLogo','watermark']) {
-    const value = raw[key];
-    if (value === undefined) continue;
-    if (typeof value!=='string' || value.length>670_050 || (value && !image.test(value))) throw Error('Use uma imagem PNG, JPG ou WebP válida.');
-    appearance[key] = value;
+  if (raw.watermark !== undefined) {
+    const {watermark} = raw;
+    if (typeof watermark!=='string' || watermark.length>670_050 || (watermark && !image.test(watermark))) throw Error('Use uma imagem PNG, JPG ou WebP válida.');
+    appearance.watermark = watermark;
   }
   const choices = {
     headerStyle:['line','band','plain'],footerStyle:['line','band','plain'],
@@ -57,7 +58,7 @@ function reportAppearance(raw) {
     if (!values.includes(raw[key])) throw Error('Estilo do relatório inválido.');
     appearance[key] = raw[key];
   }
-  for (const [key,min,max] of [['watermarkOpacity',0,50],['watermarkWidth',25,85],['logoWidth',20,65],['signatureWidth',25,80]]) {
+  for (const [key,min,max] of [['watermarkOpacity',0,50],['watermarkWidth',25,85],['signatureWidth',25,80]]) {
     if (raw[key] === undefined) continue;
     if (!Number.isInteger(raw[key]) || raw[key]<min || raw[key]>max) throw Error('Tamanho ou opacidade inválida.');
     appearance[key] = raw[key];
@@ -102,12 +103,16 @@ function normalize(body, patient, resolveResult) {
     const age = ageAt(patient.birth_date,date);
     const rows = scoreAssessmentApplication({instrument,answers,age,normSex});
     const complete = answers.every(n => n !== null);
+    const context = instrument==='qiiahsdAdultLocal' ? app.context : undefined;
+    if (context!==undefined && (!Array.isArray(context) || context.length!==instruments[instrument].context ||
+      context.some(value=>typeof value!=='string' || value.length>120))) throw Error('Confira os dados complementares da aplicação.');
     return {id,instrument,date,informant:informant.trim(),normSex,answers,age,rows,rule:rules[instrument],
-      table:complete && app.table === true, chart:complete && app.chart === true};
+      table:complete && app.table === true, chart:complete && app.chart === true,
+      ...(context && {context:context.map(value=>value.trim())})};
   });
   const references = new Set();
-  const report = sanitizeHtml(body.report,{allowedTags:['p','br','strong','em','u','s','ul','ol','li','h2','h3','blockquote','img','div','h1','hr'],
-    allowedAttributes:{img:['src','alt'],div:['data-result-key','data-result-kind'],hr:['data-page-break']}, allowedSchemesByTag:{img:['data']},
+  const report = sanitizeHtml(body.report,{allowedTags:[...reportTextTags,'img','div'],
+    allowedAttributes:{...reportTextAttributes,img:['src','alt'],div:['data-result-key','data-result-kind']}, allowedSchemesByTag:{img:['data']},
     exclusiveFilter: frame => {
       if (frame.tag === 'img') return !image.test(frame.attribs.src || '');
       const ref = frame.attribs['data-result-key'];
@@ -126,10 +131,18 @@ function normalize(body, patient, resolveResult) {
   return {title:body.title.trim(), applications, report, results};
 }
 
+const reportTextTags=['p','br','strong','em','u','s','ul','ol','li','h1','h2','h3','blockquote','hr','sup','sub','span'];
+const alignmentAttribute={name:'data-report-align',values:Object.keys(reportFormat.align)};
+const reportTextAttributes={
+  p:[alignmentAttribute],h1:[alignmentAttribute],h2:[alignmentAttribute],h3:[alignmentAttribute],
+  hr:['data-page-break'],span:Object.entries(reportFormat).filter(([key])=>key!=='align')
+    .map(([key,values])=>({name:`data-report-${key}`,values:Object.keys(values)})),
+};
+
 // Keep reusable formatting and drop embedded clinical results and images.
 function reusableReport(report, includeText = false) {
-  const clean = sanitizeHtml(report,{allowedTags:['p','br','strong','em','u','s','ul','ol','li','h1','h2','h3','blockquote','hr'],
-    allowedAttributes:{hr:['data-page-break']}, nonTextTags:['script','style','textarea','option','div']});
+  const clean = sanitizeHtml(report,{allowedTags:reportTextTags,
+    allowedAttributes:reportTextAttributes, nonTextTags:['script','style','textarea','option','div']});
   if (includeText) return clean;
   return (clean.match(/<h[123]>[\s\S]*?<\/h[123]>|<hr\b[^>]*>/gi) ?? []).map(block=>block.startsWith('<h') && !block.startsWith('<hr') ? block+'<p></p>' : block).join('');
 }
@@ -297,33 +310,44 @@ export function installAssessments(router, db) {
   router.get('/assessment-center',(req,res)=>{
     const scope = templateScope(req);
     const query = typeof req.query.q==='string' ? req.query.q.trim().slice(0,120) : '';
-    const filter = ['draft','finalized','all'].includes(req.query.filter) ? req.query.filter : 'draft';
-    const state = filter==='draft' ? 'AND a.finalized_at IS NULL' : filter==='finalized' ? 'AND a.finalized_at IS NOT NULL' : '';
-    const conditions = `FROM clinical_assessments a JOIN patients p ON p.id=a.patient_id AND p.clinic_id=a.clinic_id AND p.archived_at IS NULL
-      WHERE a.clinic_id=? AND a.user_id=? AND a.deleted_at IS NULL ${state}
-        AND (instr(lower(p.name),lower(?))>0 OR instr(lower(json_extract(a.payload,'$.title')),lower(?))>0)`;
-    const args = [...scope,query,query];
-    const total = db.prepare('SELECT count(*) n '+conditions).get(...args).n;
+    const filter = ['draft','tests','waiting','report','finalized','all'].includes(req.query.filter) ? req.query.filter : 'draft';
+    const now = Date.now();
+    const view = `WITH matching AS (
+      SELECT a.id,a.patient_id AS patientId,p.name AS patientName,a.finalized_at AS finalizedAt,a.updated_at AS updatedAt,
+        json_extract(a.payload,'$.title') AS title,
+        EXISTS (SELECT 1 FROM json_each(a.payload,'$.applications') app
+          WHERE trim(coalesce(json_extract(app.value,'$.informant'),''))='' OR
+            EXISTS (SELECT 1 FROM json_each(app.value,'$.answers') WHERE type='null')) AS incomplete,
+        coalesce(json_array_length(a.payload,'$.applications'),0) AS applications,
+        trim(coalesce(json_extract(a.payload,'$.report'),'')) NOT IN ('','<p></p>') AS hasReport
+      FROM clinical_assessments a JOIN patients p ON p.id=a.patient_id AND p.clinic_id=a.clinic_id AND p.archived_at IS NULL
+      WHERE a.clinic_id=? AND a.user_id=? AND a.deleted_at IS NULL
+        AND (instr(lower(p.name),lower(?))>0 OR instr(lower(json_extract(a.payload,'$.title')),lower(?))>0)
+    ), forms AS (
+      SELECT i.assessment_id,
+        count(*) FILTER (WHERE i.received_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>?) AS pending,
+        count(*) FILTER (WHERE i.received_at IS NULL AND i.revoked_at IS NULL AND i.expires_at<=?) AS expired,
+        count(i.received_at) AS received
+      FROM matching a JOIN assessment_form_invites i ON i.assessment_id=a.id
+      GROUP BY i.assessment_id
+    ), assessments AS (
+      SELECT a.id,a.patientId,a.patientName,a.finalizedAt,a.updatedAt,a.title,
+        coalesce(f.pending,0) AS pending,coalesce(f.expired,0) AS expired,coalesce(f.received,0) AS received,
+        CASE WHEN a.finalizedAt IS NOT NULL THEN 'finalized'
+          WHEN f.pending>0 THEN 'waiting'
+          WHEN a.incomplete OR (a.applications=0 AND NOT a.hasReport) THEN 'tests'
+          ELSE 'report' END AS status
+      FROM matching a LEFT JOIN forms f ON f.assessment_id=a.id
+    )`;
+    const state = filter==='all' ? '' : filter==='draft' ? "WHERE status<>'finalized'" : 'WHERE status=?';
+    const args = [...scope,query,query,now,now,...(state==='WHERE status=?' ? [filter] : [])];
+    const total = db.prepare(`${view} SELECT count(*) AS n FROM assessments ${state}`).get(...args).n;
     const pages = Math.max(1,Math.ceil(total/20));
     const requested = Number(req.query.page);
     const page = Number.isSafeInteger(requested) ? Math.min(pages,Math.max(1,requested)) : 1;
-    const rows = db.prepare(`SELECT a.id,a.patient_id AS patientId,p.name AS patientName,a.finalized_at AS finalizedAt,a.updated_at AS updatedAt,
-      json_extract(a.payload,'$.title') AS title,
-      EXISTS (SELECT 1 FROM json_each(a.payload,'$.applications') app
-        WHERE trim(coalesce(json_extract(app.value,'$.informant'),''))='' OR
-          EXISTS (SELECT 1 FROM json_each(app.value,'$.answers') WHERE type='null')) AS incomplete,
-      json_array_length(a.payload,'$.applications') AS applications,
-      trim(coalesce(json_extract(a.payload,'$.report'),'')) NOT IN ('','<p></p>') AS hasReport
-      ${conditions} ORDER BY a.updated_at DESC,a.id DESC LIMIT 20 OFFSET ?`).all(...args,(page-1)*20);
-    const now = Date.now();
-    const items = rows.map(({incomplete,applications,hasReport,...item})=>{
-      const forms = invites.all(item.id);
-      const pending = forms.filter(form=>!form.receivedAt && !form.revokedAt && form.expiresAt>now).length;
-      const expired = forms.filter(form=>!form.receivedAt && !form.revokedAt && form.expiresAt<=now).length;
-      const received = forms.filter(form=>form.receivedAt).length;
-      const status = item.finalizedAt ? 'finalized' : pending ? 'waiting' : incomplete || (!applications && !hasReport) ? 'tests' : 'report';
-      return {...item,status,pending,expired,received};
-    });
+    const items = db.prepare(`${view} SELECT * FROM assessments ${state}
+      ORDER BY CASE status WHEN 'waiting' THEN 1 WHEN 'finalized' THEN 2 ELSE 0 END, updatedAt DESC,id DESC
+      LIMIT 20 OFFSET ?`).all(...args,(page-1)*20);
     res.json({items,page,pages,responsible:req.user.name});
   });
 

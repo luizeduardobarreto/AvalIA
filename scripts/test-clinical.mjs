@@ -7,6 +7,7 @@ import {createApp} from '../server/index.mjs';
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'avalia-clinical-'));
 process.env.PULSO_SECRET_KEY_FILE=path.join(temp,'secret.key');
 const {app,db}=createApp({dbPath:path.join(temp,'test.sqlite'),whatsappDir:path.join(temp,'wa'),examesDir:path.join(temp,'exames'),midiaDir:path.join(temp,'midia'),silent:true});
+app.set('trust proxy','loopback');
 const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
 const base=`http://127.0.0.1:${server.address().port}`;
 async function call(url,method='GET',body,headers={}){const r=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...headers},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};}
@@ -17,16 +18,25 @@ try {
  assert.equal((await call(url)).status,401);
  const empty=await call(url,'GET',undefined,H);assert.equal(empty.data.revision,0);
  const draft={id:crypto.randomUUID(),professionalId:ctx.data.professionals[0].id,subjective:'História clínica',objective:'Observações',assessment:'Hipótese',plan:'Retorno',richContent:{subjective:'<p><strong>História clínica</strong><script>alert(1)</script><img src=x onerror=alert(1)></p>'}};
+ const draftList='/api/admin/consultation-drafts';
+ assert.equal((await call(draftList)).status,401);
  const save=await call(url,'PUT',{draft,revision:0},H);assert.equal(save.status,200,JSON.stringify(save.data));
+ assert.deepEqual((await call(draftList,'GET',undefined,H)).data.drafts,[
+   {patientId:id,patientName:created.data.patient.name,updatedAt:save.data.updatedAt},
+ ]);
  const recovered=await call(url,'GET',undefined,H);assert.equal(recovered.data.draft.subjective,draft.subjective);assert.ok(recovered.data.draft.richContent.subjective.includes('<strong>'));assert.ok(!recovered.data.draft.richContent.subjective.includes('<script'));assert.ok(!recovered.data.draft.richContent.subjective.includes('<img'));
  assert.equal((await call(url,'PUT',{draft,revision:0},H)).status,409);
  const reception=await call('/api/auth/demo-login','POST',{as:'recepcao'});assert.equal(reception.status,200);assert.equal((await call(url,'GET',undefined,{Cookie:reception.cookie,'X-Clinic-Id':ctx.data.clinic.id})).status,403);
  const other=db.prepare('SELECT id FROM clinics WHERE id != ? LIMIT 1').get(ctx.data.clinic.id);assert.ok(other);assert.equal((await call(url,'GET',undefined,{...H,'X-Clinic-Id':other.id})).status,404);
  const nurse=await call('/api/auth/demo-login','POST',{as:'enfermagem'});assert.equal(nurse.status,200);assert.equal((await call(url,'GET',undefined,{Cookie:nurse.cookie,'X-Clinic-Id':ctx.data.clinic.id})).data.draft,null);
+ assert.equal((await call(draftList,'GET',undefined,{...H,Cookie:reception.cookie})).status,403);
+ assert.deepEqual((await call(draftList,'GET',undefined,{...H,Cookie:nurse.cookie})).data.drafts,[]);
+ assert.deepEqual((await call(draftList,'GET',undefined,{...H,'X-Clinic-Id':other.id})).data.drafts,[]);
  assert.equal((await call(url,'PUT',{draft:{...draft,subjective:'x'.repeat(4001)},revision:1},H)).status,400);
  const body={...draft,consultationKey:draft.id,noteType:'evolution',title:'Consulta clínica'};
  const note=await call(`/api/admin/patients/${id}/notes`,'POST',body,H);assert.equal(note.status,201,JSON.stringify(note.data));assert.ok(note.data.note.richContent.subjective.includes('<strong>'));
  const retry=await call(`/api/admin/patients/${id}/notes`,'POST',body,H);assert.equal(retry.status,200);assert.equal(retry.data.note.id,note.data.note.id);assert.equal(db.prepare('SELECT count(*) n FROM clinical_notes WHERE patient_id=?').get(id).n,1);
+ assert.deepEqual((await call(draftList,'GET',undefined,H)).data.drafts,[]);
  assert.equal((await call(url,'GET',undefined,H)).data.draft,null);
  assert.equal((await call(url,'PUT',{draft,revision:0},H)).status,409);
  const detail=await call(`/api/admin/patients/${id}`,'GET',undefined,H);assert.equal(detail.data.clinicalNotes.length,1);
@@ -91,8 +101,13 @@ try {
  assert.equal((await call(assessmentUrl)).status,401);
  assert.equal((await call(assessmentUrl,'GET',undefined,{Cookie:reception.cookie,'X-Clinic-Id':ctx.data.clinic.id})).status,403);
  assert.equal((await call(assessmentUrl,'GET',undefined,{...H,'X-Clinic-Id':other.id})).status,404);
+ const crossOrigin={...H,Origin:'https://external.example'};
+ assert.equal((await call(assessmentUrl,'POST',{},crossOrigin)).status,403);
+ const crossOriginRead=await fetch(base+assessmentUrl,{headers:crossOrigin});
+ assert.equal(crossOriginRead.headers.get('access-control-allow-origin'),null);
  // Invitations reserve a slot, require verification and import one scored application.
- const remoteDraft=await call(assessmentUrl,'POST',{},H);
+ const remoteDraft=await call(assessmentUrl,'POST',{},{...H,Origin:base});
+ assert.equal(remoteDraft.status,201,JSON.stringify(remoteDraft.data));
  const remoteItem=assessmentUrl+'/'+remoteDraft.data.id;
  const publicForm='/api/public/assessment-form';
  let revision=remoteDraft.data.revision;
@@ -102,6 +117,7 @@ try {
    ['school',26,['1º ano','4',...Array(9).fill('1')]],
    ['dass21',21,[]],
    ['scaredParent',41,['Pai','','','']],
+   ['scaredChild',41,[]],
  ]) {
    const invite=await call(remoteItem+'/forms','POST',{instrument,revision},H);
    assert.equal(invite.status,201,JSON.stringify(invite.data));
@@ -120,7 +136,7 @@ try {
    assert.equal(denied.data.patientName,undefined);
    const opened=await call(publicForm+'/open','POST',credential);
    assert.deepEqual(opened.data,{instrument,patientName:'Paciente de teste AvalIA',birthDate:'2000-01-02'});
-   const informant=instrument==='dass21' ? undefined : 'Respondente fictício';
+   const informant=instrument==='dass21' || instrument==='scaredChild' ? undefined : 'Respondente fictício';
    const partialAnswers=[0,...Array(count-1).fill(null)];
    const partialContext=context.map(()=> '');
    const draft=await call(publicForm+'/draft','POST',{...credential,informant,answers:partialAnswers,context:partialContext});
@@ -163,26 +179,39 @@ try {
  // Novos instrumentos: a avaliação manual e o formulário atribuem a mesma cotação.
  const newAssessment=await call(assessmentUrl,'POST',{},H);
  const newItem=assessmentUrl+'/'+newAssessment.data.id;
+ const otherRespondent = {'X-Forwarded-For':'192.0.2.10'};
  let current=newAssessment.data;
  for (const [instrument,size,value,online,expected] of [
    ['aq50',50,0,true,24],['catq',25,0,true,55],['snapParent',26,2,true,18],['snapTeacher',26,2,true,18],
    ['qrshParent',18,2,true,36],['carsBr',15,2,false,30],['ata',23,1,false,23],['ybocs',10,2,false,10],
-   ['bpi01',104,1,false,15],
+   ['bpi01',104,1,false,15],['qrshTeacher2020',23,2,true,46],['diva5Summary',4,5,false,5],
+   ['sdqParentSummary',6,5,false,5],['sdqTeacherSummary',6,5,false,5],
+   ['srsPreschoolSummary',1,46,false,76],['srsSchoolSummary',1,46,false,76],
+   ['srsAdultSelfSummary',1,46,false,76],['srsAdultOtherSummary',1,46,false,76],
+   ['portageLocal',535,1,false,50],['sociallySavvyLocal',110,3,true,100],
+   ['qiiahsdAdultLocal',58,3,true,13],['ahsdInfanciaLocal',43,3,true,0],
  ]) {
    const form=await call(newItem+'/forms','POST',{instrument,revision:current.revision},H);
    const answers=Array(size).fill(value);
    if (online) {
      assert.equal(form.status,201);
-     const opened=await call(publicForm+'/open','POST',{token:form.data.token,birthDate:'2000-01-02'});
+     const opened=await call(publicForm+'/open','POST',{token:form.data.token,birthDate:'2000-01-02'},otherRespondent);
+     assert.equal(opened.status,200,JSON.stringify(opened.data));
      assert.equal(opened.data.instrument,instrument);
+     const context=instrument==='qiiahsdAdultLocal'?['6','','','','','','','']:[];
      const sent=await call(publicForm+'/submit','POST',{token:form.data.token,birthDate:'2000-01-02',
-       informant:'Informante fictício',answers,context:[]});
+       informant:'Informante fictício',answers,context},otherRespondent);
      assert.equal(sent.status,200,JSON.stringify(sent.data));
      current=(await call(newItem,'GET',undefined,H)).data;
+     assert.deepEqual(current.applications.at(-1).online.context,context);
    } else assert.equal(form.status,400);
    const application={id:crypto.randomUUID(),instrument,date:'2026-12-08',informant:'Informante fictício',normSex:'',answers};
    if (instrument==='bpi01') {
      const invalid={...application,answers:[0,...answers.slice(1)]};
+     assert.equal((await call(newItem,'PUT',{...current,applications:[invalid]},H)).status,400);
+   }
+   if (instrument==='sdqParentSummary') {
+     const invalid={...application,answers:[11,...answers.slice(1)]};
      assert.equal((await call(newItem,'PUT',{...current,applications:[invalid]},H)).status,400);
    }
    const saved=await call(newItem,'PUT',{...current,applications:[application]},H);
@@ -272,9 +301,9 @@ try {
  assert.equal((await call(appearanceUrl,'PUT',{appearance:{...appearance,accent:'red; color:blue'}},H)).status,400);
  assert.equal((await call(appearanceUrl,'PUT',{appearance:{...appearance,signatureImage:'data:image/svg+xml;base64,AAAA'}},H)).status,400);
  assert.equal((await call(appearanceUrl,'PUT',{appearance},H)).status,200);
- const withWatermark={...appearance,clinicLogo:image,watermark:image,watermarkOpacity:18,watermarkWidth:60,headerStyle:'band'};
+ const withWatermark={...appearance,watermark:image,watermarkOpacity:18,watermarkWidth:60,headerStyle:'band'};
  assert.equal((await call(appearanceUrl,'PUT',{appearance:{...withWatermark,watermarkOpacity:200}},H)).status,400);
- assert.deepEqual((await call(appearanceUrl,'PUT',{appearance:withWatermark},H)).data.appearance,withWatermark);
+ assert.deepEqual((await call(appearanceUrl,'PUT',{appearance:{...withWatermark,clinicLogo:image,logoWidth:50}},H)).data.appearance,withWatermark);
  assert.deepEqual((await call(appearanceUrl,'GET',undefined,H)).data.appearance,withWatermark);
  const appearanceDraft=await call(assessmentUrl,'POST',{},H);
  assert.deepEqual(appearanceDraft.data.appearance,withWatermark);
@@ -290,10 +319,11 @@ try {
  const compositionUrl=`${assessmentUrl}/${composition.data.id}`;
  const ref=`${finalized.data.id}:${application.id}:${finalized.data.revision}`;
  const composedHtml=`<h2>Demanda</h2><p>Antes do resultado.</p><div data-result-key="${ref}" data-result-kind="table"></div><p>Interpretação depois da tabela.</p><hr data-page-break="true"><div data-result-key="${ref}" data-result-kind="chart"></div><img src="${image}">`;
- const compositionInput={...composition.data,report:composedHtml,results:{[ref]:{rows:[{score:999}]}}};
+ const compositionInput={...composition.data,report:composedHtml,results:{[ref]:{rows:[{score:999,thresholds:[999]}]}}};
  const composed=await call(compositionUrl,'PUT',compositionInput,H);
  assert.equal(composed.status,200,JSON.stringify(composed.data));
  assert.equal(composed.data.results[ref].rows[2].score,18);
+ assert.deepEqual(composed.data.results[ref].rows[2].thresholds,[15,19,26,34]);
  assert.match(composed.data.report,/Antes do resultado.*data-result-kind="table".*Interpretação.*data-page-break.*data-result-kind="chart"/);
  const invalid=await call(compositionUrl,'PUT',{...composed.data,report:composedHtml.replaceAll(ref,`${crypto.randomUUID()}:${application.id}:1`),finalize:true},H);
  assert.equal(invalid.status,400);
@@ -308,22 +338,24 @@ try {
  const expectedScaredGroup = [
    0,4,3,2,1,0,1,2,0,3,4,0,2,1,0,2,4,0,0,2,1,0,1,0,2,3,0,1,2,0,2,3,1,0,1,4,1,0,3,3,3,
  ];
- for (const [index,group] of expectedScaredGroup.entries()) {
-   const one=Array(41).fill(0);
-   one[index]=2;
-   assert.deepEqual(scoreAssessmentApplication({instrument:'scaredParent',answers:one}).map(row=>row.score),
-     Array.from({length:6},(_,i)=>i===group || i===5 ? 2 : 0));
- }
- for (const [group,cutoff] of [7,9,5,8,3,25].entries()) {
-   for (const delta of [-1,0,1]) {
-     let points=cutoff+delta;
-     const scores=expectedScaredGroup.map(itemGroup=>{
-       if (group!==5 && group!==itemGroup) return 0;
-       const value=Math.min(2,points); points-=value; return value;
-     });
-     const row=scoreAssessmentApplication({instrument:'scaredParent',answers:scores})[group];
-     assert.equal(row.score,cutoff+delta);
-     assert.equal(row.classification,delta<0?'Abaixo do limiar de rastreio':'Atinge o limiar de rastreio');
+ for (const instrument of ['scaredParent','scaredChild']) {
+   for (const [index,group] of expectedScaredGroup.entries()) {
+     const one=Array(41).fill(0);
+     one[index]=2;
+     assert.deepEqual(scoreAssessmentApplication({instrument,answers:one}).map(row=>row.score),
+       Array.from({length:6},(_,i)=>i===group || i===5 ? 2 : 0));
+   }
+   for (const [group,cutoff] of [7,9,5,8,3,25].entries()) {
+     for (const delta of [-1,0,1]) {
+       let points=cutoff+delta;
+       const scores=expectedScaredGroup.map(itemGroup=>{
+         if (group!==5 && group!==itemGroup) return 0;
+         const value=Math.min(2,points); points-=value; return value;
+       });
+       const row=scoreAssessmentApplication({instrument,answers:scores})[group];
+       assert.equal(row.score,cutoff+delta);
+       assert.equal(row.classification,delta<0?'Abaixo do limiar de rastreio':'Atinge o limiar de rastreio');
+     }
    }
  }
  const lifecycle=async (item,action,headers=H)=>call(`${assessmentUrl}/${item.id}/lifecycle`,'POST',{action,revision:item.revision},headers);

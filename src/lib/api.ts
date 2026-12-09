@@ -1457,6 +1457,8 @@ export interface PatientListItem {
   name: string;
   phone: string;
   email: string;
+  cpf?: string | null;
+  birthDate?: string | null;
   stage: string;
   source: string;
   tags: string[];
@@ -1945,7 +1947,7 @@ export const api = {
       status?: string;
       kind?: string;
       search?: string;
-    }) => request<AppointmentsListResponse>("/api/admin/appointments", { query }),
+    }, clinicId?: string, signal?: AbortSignal) => request<AppointmentsListResponse>("/api/admin/appointments", { query, clinicId, signal }),
     getAppointment: (id: string) =>
       request<{ appointment: AppointmentItem }>(
         `/api/admin/appointments/${encodeURIComponent(id)}`,
@@ -2037,6 +2039,8 @@ export const api = {
       method:"PUT", body:{title:assessment.title, applications:assessment.applications.map(({rows,rule,age,...application})=>application),
         report:assessment.report, appearance:assessment.appearance, includeSigner:!!assessment.signer, revision:assessment.revision, finalize}, clinicId,
     }),
+    listConsultationDrafts: (clinicId: string, signal: AbortSignal) =>
+      request<{drafts: Array<{patientId:string; patientName:string; updatedAt:string}>}>("/api/admin/consultation-drafts",{clinicId,signal}),
     getConsultationDraft: (id: string, clinicId: string) => request<{draft: any; revision: number; updatedAt?: string}>(`/api/admin/patients/${encodeURIComponent(id)}/consultation-draft`, {clinicId}),
     saveConsultationDraft: (id: string, draft: unknown, revision: number, clinicId: string) => request<{revision: number; updatedAt: string}>(`/api/admin/patients/${encodeURIComponent(id)}/consultation-draft`, {method: "PUT", body: {draft, revision}, clinicId}),
     /* CRM Pacientes & Prontuario */
@@ -2044,8 +2048,8 @@ export const api = {
       request<Record<string, unknown>>("/api/admin/patients", { query }),
     createPatient: (body: Record<string, unknown>) =>
       request<Record<string, unknown>>("/api/admin/patients", { method: "POST", body }),
-    getPatient: (id: string) =>
-      request<Record<string, unknown>>(`/api/admin/patients/${encodeURIComponent(id)}`),
+    getPatient: (id: string, clinicId?: string, signal?: AbortSignal) =>
+      request<Record<string, unknown>>(`/api/admin/patients/${encodeURIComponent(id)}`, {clinicId,signal}),
     updatePatient: (id: string, body: Record<string, unknown>) =>
       request<Record<string, unknown>>(`/api/admin/patients/${encodeURIComponent(id)}`, {
         method: "PATCH",

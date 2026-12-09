@@ -4,13 +4,11 @@ import {
   Check,
   Eye,
   EyeOff,
-  ExternalLink,
   Moon,
   ShieldCheck,
   Sun,
 } from "lucide-react";
 import { api, ApiError, type AuthMeResponse } from "../lib/api";
-import { navigate } from "../lib/router";
 import { AvaliaLogo } from "./AvaliaLogo";
 
 const MIN_PASSWORD_LENGTH = 10;
@@ -144,32 +142,30 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         <aside className="auth-rail" aria-label="Resumo do AvalIA">
           <div className="auth-rail-top">
             <div className="auth-rail-brand">
-              <span className="auth-rail-mark">
-                <AvaliaLogo size={22} />
-              </span>
-              <span>AvalIA</span>
+              <AvaliaLogo size={24} />
+              <img className="auth-rail-wordmark" src="/avalia-wordmark.webp" width={122} height={37} alt="AvalIA" />
             </div>
 
             <h1 className="auth-rail-title">
-              Mais atenção ao paciente. Mais clareza no atendimento.
+              Do prontuário ao relatório de avaliação.
             </h1>
 
             <p className="auth-rail-desc">
-              Cadastro, prontuário e consultas em um espaço de trabalho integrado.
+              Acompanhe avaliações e organize o histórico de cada paciente em um só lugar.
             </p>
 
             <ul className="auth-rail-list">
               <li>
                 <Check size={16} strokeWidth={2.2} style={{ flex: "none", marginTop: 2 }} />
-                <span>Histórico clínico organizado por paciente.</span>
+                <span>Cadastros, consultas e documentos no prontuário.</span>
               </li>
               <li>
                 <Check size={16} strokeWidth={2.2} style={{ flex: "none", marginTop: 2 }} />
-                <span>Consultas com edição de texto e rascunhos recuperáveis.</span>
+                <span>Instrumentos e respostas acompanhados por etapa.</span>
               </li>
               <li>
                 <Check size={16} strokeWidth={2.2} style={{ flex: "none", marginTop: 2 }} />
-                <span>Exames e documentos junto ao prontuário.</span>
+                <span>Relatórios com rascunhos, assinatura e prévia para impressão.</span>
               </li>
             </ul>
           </div>
@@ -177,9 +173,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           <div className="auth-rail-foot">
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
               <ShieldCheck size={14} strokeWidth={2} />
-              Sessão HttpOnly · senha scrypt · proteção anti-força-bruta
+              Sessão reservada à equipe autorizada
             </span>
-            <span>Open-source MIT · roda 100% local em SQLite</span>
+            <span>Clínica Caminhar · Desenvolvimento Infantil</span>
           </div>
         </aside>
 

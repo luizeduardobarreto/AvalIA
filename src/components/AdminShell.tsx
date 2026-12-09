@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ClipboardList,
+  LayoutDashboard,
   Activity,
   Building2,
   CalendarClock,
@@ -67,7 +68,7 @@ interface NavDef {
 }
 
 const ALL_NAV_ITEMS: NavDef[] = [
- { id: "dashboard", label: "Início", shortDesc: "Avaliações, pendências e calendário", group: "operacao", icon: ClipboardList },
+ { id: "dashboard", label: "Dashboard", shortDesc: "Avaliações, pendências e calendário", group: "operacao", icon: LayoutDashboard },
  { id: "avaliacoes", label: "Avaliações", shortDesc: "Formulários, relatórios e modelos", group: "operacao", icon: ClipboardList },
  { id: "pacientes", label: "Pacientes", shortDesc: "Cadastro e prontuário", group: "pacientes", icon: Contact },
  { id: "atendimentos", label: "Consultas", shortDesc: "Iniciar ou continuar um atendimento", group: "operacao", icon: Stethoscope },

@@ -56,6 +56,8 @@ interface PatientDetailPayload {
     email?: string;
     cpf?: string;
     birthDate?: string;
+    guardian1Name?: string;
+    guardian2Name?: string;
     stage: string;
     estimatedValueCents: number;
     source?: string;
@@ -197,6 +199,8 @@ export const PatientDrawer360: React.FC<{
     email: "",
     cpf: "",
     birthDate: "",
+    guardian1Name: "",
+    guardian2Name: "",
     bloodType: "",
     allergies: "",
     medications: "",
@@ -236,6 +240,8 @@ export const PatientDrawer360: React.FC<{
         email: p.email || "",
         cpf: p.cpf || "",
         birthDate: p.birthDate || "",
+        guardian1Name: p.guardian1Name || "",
+        guardian2Name: p.guardian2Name || "",
         bloodType: p.bloodType || "",
         allergies: p.allergies || "",
         medications: p.medications || "",
@@ -328,6 +334,8 @@ export const PatientDrawer360: React.FC<{
         email: form.email,
         cpf: form.cpf,
         birthDate: form.birthDate,
+        guardian1Name: form.guardian1Name,
+        guardian2Name: form.guardian2Name,
       };
       if (canMoney) cadastro.estimatedValueCents = valCents;
       if (clinical) {
@@ -658,6 +666,17 @@ export const PatientDrawer360: React.FC<{
                           onChange={(e) => setForm({ ...form, phone: e.target.value })}
                         />
                       </div>
+                      {(["guardian1Name", "guardian2Name"] as const).map((key, index) => (
+                        <label className="field-label" key={key}>
+                          Responsável {index + 1}
+                          <input
+                            className="input"
+                            maxLength={140}
+                            value={form[key]}
+                            onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                          />
+                        </label>
+                      ))}
                       <div>
                         <label className="field-label">E-mail</label>
                         <input

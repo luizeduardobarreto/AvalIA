@@ -1049,21 +1049,22 @@ html.sem-transicao *::after {
 .auth-rail-brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-3);
-  font-size: var(--fs-lg);
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  align-self: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  max-width: 100%;
+  background: #fff;
+  border-radius: var(--raio-controle);
+  box-shadow: 0 8px 18px -8px rgba(5, 20, 70, 0.45);
 }
 
-.auth-rail-mark {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--raio-controle);
-  background-color: var(--acao-texto);
-  color: var(--acao);
-  display: grid;
-  place-items: center;
+.auth-rail-wordmark {
+  display: block;
+  max-width: calc(100% - 50px);
+  height: auto;
 }
+
+.auth-rail-brand .avalia-symbol { filter: none; }
 
 .auth-rail-title {
   font-size: var(--fs-2xl);

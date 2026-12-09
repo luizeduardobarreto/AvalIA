@@ -204,6 +204,8 @@ CREATE TABLE IF NOT EXISTS patients (
   email TEXT NOT NULL DEFAULT '',
   cpf TEXT NOT NULL DEFAULT '',
   birth_date TEXT NOT NULL DEFAULT '',
+  guardian_1_name TEXT NOT NULL DEFAULT '',
+  guardian_2_name TEXT NOT NULL DEFAULT '',
   stage TEXT NOT NULL DEFAULT 'lead_site',
   estimated_value_cents INTEGER NOT NULL DEFAULT 0,
   source TEXT NOT NULL DEFAULT 'site',
@@ -506,6 +508,8 @@ export function openDatabase(dbPath = process.env.PULSO_DB_PATH || DEFAULT_DB_PA
   db.exec(SCHEMA_SQL);
   // Paciente pode escolher pagar tudo na clínica (dinheiro, cartão ou Pix) em vez do sinal.
   ensureColumn(db, "clinics", "pay_at_clinic", "INTEGER NOT NULL DEFAULT 1");
+  ensureColumn(db, "patients", "guardian_1_name", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, "patients", "guardian_2_name", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "clinical_notes", "cid_code", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "clinical_notes", "cid_label", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "clinical_notes", "sigtap_code", "TEXT NOT NULL DEFAULT ''");

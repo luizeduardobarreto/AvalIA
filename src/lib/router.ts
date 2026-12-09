@@ -31,7 +31,9 @@ export function parseRoute(pathname: string): AppRoute {
 
   const allowed = new Set(["dashboard", "pacientes", "atendimentos", "avaliacoes", "configuracoes", "preferencias", "perfil"]);
   const section = (parts[0] === "admin" && allowed.has(parts[1]) ? parts[1] : "dashboard") as AdminSection;
-  return { kind: "admin", section, id: allowed.has(parts[1]) && parts[2] ? decodeURIComponent(parts[2]) : undefined, assessmentId: section === "pacientes" && parts[3] === "avaliacoes" ? parts[4] : undefined };
+  const assessment = section === "avaliacoes" ? parts[3] : section === "pacientes" && parts[3] === "avaliacoes" ? parts[4] : undefined;
+  return { kind: "admin", section, id: allowed.has(parts[1]) && parts[2] ? decodeURIComponent(parts[2]) : undefined,
+    assessmentId: assessment ? decodeURIComponent(assessment) : undefined };
 }
 
 export function adminPathFor(section: AdminSection): string {

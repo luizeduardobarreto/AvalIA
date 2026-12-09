@@ -81,7 +81,7 @@ export function PublicAssessmentForm() {
           {!instruments[instrument].self && <label className="field-label">Nome de quem está respondendo
             <input className="input" name="informant" maxLength={120} defaultValue={identity.draft?.informant} required/>
           </label>}
-          {formContextLabels[instrument].slice(0,instrument==='scaredParent'?4:2).map((label,i)=><label className="field-label" key={label}>{label}
+          {formContextLabels[instrument].slice(0,instrument==='qiiahsdAdultLocal'?8:instrument==='scaredParent'?4:2).map((label,i)=><label className="field-label" key={label}>{label}
             <input className="input" name={'context-'+i} maxLength={120} defaultValue={identity.draft?.context[i]}/>
           </label>)}
           {formSections[instrument].map(section=><section key={section.title} className="av-public-section">
@@ -89,7 +89,7 @@ export function PublicAssessmentForm() {
             {section.items.map((item,i)=>{
               const supplemental = section.supplemental && i>=12 ? i-2 : null;
               return <div className="av-public-question" key={i}>
-                <label className="field-label"><span>{i+1}. {item}</span>
+                <label className="field-label"><span>{section.numberedItems ? item : `${i+1}. ${item}`}</span>
                   <select className="input" name={(section.context?'context-':'answer-')+(section.start+i)}
                     defaultValue={(section.context ? identity.draft?.context[section.start+i] : identity.draft?.answers[section.start+i]) ?? ''}
                     onChange={event=>{

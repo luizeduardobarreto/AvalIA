@@ -38,4 +38,4 @@ As classificações de referência são auxiliares à avaliação profissional. 
 - [Assumpção Jr. et al. — ATA (1999)](https://doi.org/10.1590/S0004-282X1999000100005)
 - [Goodman et al. — Y-BOCS original (1989)](https://doi.org/10.1001/archpsyc.1989.01810110048007)
 - [Bolsoni-Silva, Marturano e Loureiro — QRSH-Pais (2011)](https://doi.org/10.1590/S0102-79722011000200003)
-- [Rojahn et al. — BPI-01 (2001)](https://doi.org/10.1023/A:1013290411398)
+- [Rojahn et al. — BPI-01 (2001)](https://doi.org/10.1023/A:1013299028321)

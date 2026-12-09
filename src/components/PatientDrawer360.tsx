@@ -6,10 +6,13 @@ import {
   ArrowLeft,
   Calendar,
   Check,
+  ChevronDown,
   Copy,
   Download,
   FileText,
   FlaskConical,
+  History,
+  IdCard,
   LayoutDashboard,
   MessageCircle,
   Paperclip,
@@ -18,6 +21,7 @@ import {
   Save,
   Stethoscope,
   Trash2,
+  UserRound,
   Wallet,
   X,
 } from "lucide-react";
@@ -77,6 +81,9 @@ interface PatientDetailPayload {
   notes?: Array<{
     id: string;
     createdAt: string;
+    appointmentId?: string | null;
+    title?: string;
+    content?: string;
     professionalName?: string;
     professionalRole?: string;
     professionalRegistry?: string;
@@ -124,7 +131,25 @@ const STAGES = [
   { key: "retorno_vip", label: "Retorno VIP" },
 ];
 
-type DrawerTab = "folha" | "resumo" | "prontuario" | "exames" | "anexos" | "propostas" | "financeiro";
+type DrawerTab = "folha" | "resumo" | "prontuario" | "historico" | "exames" | "anexos" | "propostas" | "financeiro";
+
+type VisitNote = NonNullable<PatientDetailPayload["notes"]>[number];
+
+function groupVisitNotes(notes: VisitNote[], appointments: NonNullable<PatientDetailPayload["appointments"]>) {
+  const visits = new Map<string,{key:string; date:string; service?:string; notes:VisitNote[]}>();
+  const appointmentsById = new Map(appointments.map(item=>[item.id,item]));
+  for (const note of [...notes].sort((a,b)=>b.createdAt.localeCompare(a.createdAt))) {
+    const key = note.appointmentId ? `appointment-${note.appointmentId}` : `note-${note.id}`;
+    const current = visits.get(key);
+    if (current) {
+      current.notes.push(note);
+      continue;
+    }
+    const appointment = note.appointmentId ? appointmentsById.get(note.appointmentId) : undefined;
+    visits.set(key,{key,date:appointment?.startsAt || note.createdAt,service:appointment?.serviceTitle,notes:[note]});
+  }
+  return [...visits.values()].sort((a,b)=>b.date.localeCompare(a.date));
+}
 
 type DesfechoTipo = "liberar" | "retorno" | "encaminhar";
 
@@ -386,6 +411,7 @@ export const PatientDrawer360: React.FC<{
   };
 
   const clinical = canSeeClinical(accesses) && !data?.redacted;
+  const visits = clinical ? groupVisitNotes(data?.notes ?? [],data?.appointments ?? []) : [];
 
   const totalPaidCents = (data?.transactions || [])
     .filter((t) => t.type === "income" && t.status === "paid")
@@ -408,12 +434,15 @@ export const PatientDrawer360: React.FC<{
           <div className="drawer-head">
             <div className="p360-head-stack">
               <div className="p360-head-top">
-                <div className="p360-title-wrap">
-                  <h2 className="p360-name">{patient?.name || "Carregando ficha..."}</h2>
-                  <div className="p360-contact-line">
-                    <span className="mono">{patient?.phone || "—"}</span>
-                    {patient?.email && <span>· {patient.email}</span>}
-                    {patient?.cpf && <span className="mono">· CPF {patient.cpf}</span>}
+                <div className="p360-patient-identity">
+                  <span className="p360-patient-mark" aria-hidden="true"><UserRound size={23}/></span>
+                  <div className="p360-title-wrap">
+                    <h2 className="p360-name">{patient?.name || "Carregando ficha…"}</h2>
+                    <div className="p360-contact-line">
+                      {patient?.phone && <span>{patient.phone}</span>}
+                      {patient?.email && <span>{patient.email}</span>}
+                      {patient?.cpf && <span>CPF {patient.cpf}</span>}
+                    </div>
                   </div>
                 </div>
                 {asPage ? (
@@ -467,7 +496,7 @@ export const PatientDrawer360: React.FC<{
             </div>
           </div>
 
-          <div className="p360-tabs" role="tablist">
+          <div className="p360-tabs" role="tablist" aria-label="Seções da ficha do paciente">
             {clinical && (
               <button
                 type="button"
@@ -486,7 +515,7 @@ export const PatientDrawer360: React.FC<{
               className={`p360-tab${tab === "resumo" ? " is-active" : ""}`}
               onClick={() => requestTab("resumo")}
             >
-              Cadastro
+              <IdCard size={14} /> Cadastro
             </button>
             {clinical && (
               <button
@@ -496,7 +525,19 @@ export const PatientDrawer360: React.FC<{
                 className={`p360-tab${tab === "prontuario" ? " is-active" : ""}`}
                 onClick={() => requestTab("prontuario")}
               >
-                <Stethoscope size={14} /> Prontuário ({data?.notes?.length || 0})
+                <Stethoscope size={14} /> Prontuário
+              </button>
+            )}
+            {clinical && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "historico"}
+                className={`p360-tab${tab === "historico" ? " is-active" : ""}`}
+                onClick={() => requestTab("historico")}
+              >
+                <History size={14} /> Histórico
+                {visits.length > 0 && <span className="p360-tab-count">{visits.length}</span>}
               </button>
             )}
             <button
@@ -705,19 +746,29 @@ export const PatientDrawer360: React.FC<{
                       {patient && <ProblemasPanel patientId={patient.id} canEdit={canProblems} refreshKey={data?.notes?.length || 0} />}
                     </section>
                     <ConsultationEditor patientId={patientId!} context={context!} onSaved={() => { void loadPatient(); onChanged(); }} />
+                  </div>
+                )}
 
-
-                    <div className="p360-list" style={{ marginTop: 16 }}>
-                      {(data?.notes || []).length === 0 ? (
-                        <div style={{ color: "var(--tinta-2)", padding: 12 }}>
-                          Nenhuma evolução clínica registrada ainda.
-                        </div>
-                      ) : (
-                        (data?.notes || []).map((n) => (
-                          <div key={n.id} className="p360-list-row">
+                {tab === "historico" && clinical && (
+                  <section className="p360-section p360-history" aria-labelledby="p360-history-title">
+                    <h3 id="p360-history-title" className="p360-section-title">Histórico de atendimentos</h3>
+                    {!visits.length && <p className="p360-visit-caption">Nenhum atendimento registrado neste prontuário.</p>}
+                    {visits.map(visit=>{
+                      const first = visit.notes[0];
+                      return <details key={visit.key} name={`historico-${patientId}`} className="p360-visit">
+                        <summary>
+                          <span className="p360-visit-icon" aria-hidden="true"><Calendar size={18}/></span>
+                          <span className="p360-visit-heading">
+                            <strong>{formatDateBr(visit.date)} · {visit.service || "Atendimento"}</strong>
+                            <span>{first.professionalName || "Profissional não informado"}{visit.notes.length>1 ? ` · ${visit.notes.length} registros` : ""}</span>
+                          </span>
+                          <ChevronDown className="p360-visit-chevron" size={18} aria-hidden="true"/>
+                        </summary>
+                        {visit.notes.map(n=>(
+                          <div key={n.id} className="p360-visit-note">
                             <div className="p360-row-top">
                               <strong>
-                                {formatDateBr(n.createdAt)} · {n.professionalName || "Profissional"}
+                                {n.title || "Registro clínico"}
                               </strong>
                               <div className="p360-inline-actions">
                                 <button
@@ -773,33 +824,36 @@ export const PatientDrawer360: React.FC<{
                                 ))}
                               </div>
                             )}
+                            {n.professionalName && <p className="p360-visit-caption">{n.professionalName}</p>}
                             <div className="p360-soap-block">
-                              {n.subjective && (
-                                <div className="p360-soap-line">
-                                  <strong>S:</strong> <RichContent html={n.richContent?.subjective} text={n.subjective} />
+                              {([
+                                ["subjective", "Anamnese e antecedentes"],
+                                ["objective", "Exame e observações"],
+                                ["assessment", "Avaliação e hipóteses"],
+                                ["plan", "Conduta e próximos passos"],
+                              ] as const).map(([key,label])=>(n[key] || n.richContent?.[key]) &&
+                                <div className="p360-soap-line" key={key}>
+                                  <strong>{label}</strong>
+                                  <RichContent html={n.richContent?.[key]} text={n[key]}/>
                                 </div>
                               )}
-                              {n.objective && (
+                              {n.content && !n.subjective && !n.objective && !n.assessment && !n.plan &&
+                                !Object.values(n.richContent ?? {}).some(Boolean) &&
+                                <div className="p360-soap-line"><strong>Registro</strong><RichContent text={n.content}/></div>}
+                              {!!n.prescription?.length && (
                                 <div className="p360-soap-line">
-                                  <strong>O:</strong> <RichContent html={n.richContent?.objective} text={n.objective} />
-                                </div>
-                              )}
-                              {n.assessment && (
-                                <div className="p360-soap-line">
-                                  <strong>A:</strong> <RichContent html={n.richContent?.assessment} text={n.assessment} />
-                                </div>
-                              )}
-                              {n.plan && (
-                                <div className="p360-soap-line">
-                                  <strong>P:</strong> <RichContent html={n.richContent?.plan} text={n.plan} />
+                                  <strong>Prescrição</strong>
+                                  <ul>{n.prescription.map((item,index)=><li key={index}>
+                                    {[item.drug || item.medication,item.dosage,item.instructions].filter(Boolean).join(" · ")}
+                                  </li>)}</ul>
                                 </div>
                               )}
                             </div>
                           </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
+                        ))}
+                      </details>;
+                    })}
+                  </section>
                 )}
 
                 {tab === "propostas" && canPlans && (

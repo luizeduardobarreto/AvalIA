@@ -6,3 +6,7 @@
 .av-profile-actions { grid-column:1 / -1; }
 .av-profile-success { display:flex; align-items:center; gap:6px; color:var(--t-menta); margin:0; }
 @media (max-width:760px) { .av-profile-grid { grid-template-columns:1fr; } }
+.av-profile-registry { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:14px; }
+.av-profile-registry .field-label:last-child { grid-column:1 / -1; }
+.av-profile-registry .input { width:100%; min-width:0; }
+.av-profile-signature { display:grid; gap:4px; border-top:1px solid var(--linha); padding-top:10px; overflow-wrap:anywhere; }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Check, ChevronDown, ChevronRight, History, Plus, RotateCcw } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, History, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { api, type PatientProblem } from "../lib/api";
 import "../styles/problemas.css";
 
@@ -9,6 +9,7 @@ const ACTION_LABEL: Record<PatientProblem["history"][number]["action"], string> 
   aberto: "Aberto",
   resolvido: "Resolvido",
   reaberto: "Voltou",
+  removido: "Removido",
   nota: "Anotação",
 };
 
@@ -29,6 +30,7 @@ export const ProblemasPanel: React.FC<{
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [showRemoved, setShowRemoved] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const [novo, setNovo] = useState("");
   const [nota, setNota] = useState("");
@@ -48,6 +50,7 @@ export const ProblemasPanel: React.FC<{
   }, [load, refreshKey]);
 
   const run = async (key: string, fn: () => Promise<{ problems: PatientProblem[] }>) => {
+    if (busy !== null) return false;
     setBusy(key);
     try {
       const r = await fn();
@@ -65,9 +68,13 @@ export const ProblemasPanel: React.FC<{
   const pend = (items || []).filter((p) => p.status === "pendente");
   const done = (items || []).filter((p) => p.status === "resolvido");
 
+  const removed = (items || []).filter((p) => p.status === "removido");
+
   const row = (p: PatientProblem) => {
     const isOpen = open === p.id;
     const resolved = p.status === "resolvido";
+    const isRemoved = p.status === "removido";
+    const editable = canEdit && !isRemoved;
     return (
       <li key={p.id} className={`prb-item${resolved ? " is-done" : ""}`}>
         <div className="prb-row">
@@ -78,19 +85,31 @@ export const ProblemasPanel: React.FC<{
             {p.cidCode && <span className="prb-code mono">{p.cidCode}</span>}
             <span className="prb-label">{p.label}</span>
             <span className="prb-meta">
-              {resolved ? `resolvido em ${dataCurta(p.resolvedAt)}` : `desde ${dataCurta(p.openedAt)}`}
+              {isRemoved ? "Removido" : resolved ? `resolvido em ${dataCurta(p.resolvedAt)}` : `desde ${dataCurta(p.openedAt)}`}
             </span>
           </span>
-          {canEdit &&
+          {editable &&
             (resolved ? (
-              <button type="button" className="prb-btn" disabled={busy === p.id} onClick={() => void run(p.id, () => api.admin.mudarProblema(patientId, p.id, { status: "pendente", note: "Voltou" }))}>
+              <button type="button" className="prb-btn" disabled={busy !== null} onClick={() => void run(p.id, () => api.admin.mudarProblema(patientId, p.id, { status: "pendente", note: "Voltou" }))}>
                 <RotateCcw size={13} /> Voltou
               </button>
             ) : (
-              <button type="button" className="prb-btn is-ok" disabled={busy === p.id} onClick={() => void run(p.id, () => api.admin.mudarProblema(patientId, p.id, { status: "resolvido" }))}>
+              <button type="button" className="prb-btn is-ok" disabled={busy !== null} onClick={() => void run(p.id, () => api.admin.mudarProblema(patientId, p.id, { status: "resolvido" }))}>
                 <Check size={13} /> Resolvido
               </button>
             ))}
+          {editable && !compact && (
+            <button type="button" className="prb-btn" disabled={busy !== null}
+              aria-label={`Remover problema: ${p.label}`}
+              onClick={async () => {
+                if (!window.confirm(`Remover “${p.label}” da lista de problemas? O histórico ficará disponível em Removidos.`)) return;
+                if (await run(p.id, () => api.admin.mudarProblema(patientId, p.id, { status: "removido" }))) {
+                  if (isOpen) {setOpen(null);setNota("");}
+                }
+              }}>
+              <Trash2 size={13} aria-hidden="true" /> Remover
+            </button>
+          )}
         </div>
         {isOpen && (
           <div className="prb-hist">
@@ -106,7 +125,7 @@ export const ProblemasPanel: React.FC<{
                 </li>
               ))}
             </ol>
-            {canEdit && (
+            {editable && (
               <form
                 className="prb-note"
                 onSubmit={async (e) => {
@@ -116,7 +135,7 @@ export const ProblemasPanel: React.FC<{
                 }}
               >
                 <input className="input" placeholder="Anotar como está (ex.: melhorou com fisioterapia)" value={nota} onChange={(e) => setNota(e.target.value)} />
-                <button type="submit" className="btn btn-secondary btn-sm" disabled={!nota.trim() || busy === `n_${p.id}`}>
+                <button type="submit" className="btn btn-secondary btn-sm" disabled={!nota.trim() || busy !== null}>
                   <History size={13} /> Anotar
                 </button>
               </form>
@@ -153,7 +172,7 @@ export const ProblemasPanel: React.FC<{
               }}
             >
               <input className="input" placeholder="Novo problema (ex.: dor lombar, insônia)" value={novo} onChange={(e) => setNovo(e.target.value)} />
-              <button type="submit" className="btn btn-secondary btn-sm" disabled={novo.trim().length < 2 || busy === "novo"}>
+              <button type="submit" className="btn btn-secondary btn-sm" disabled={novo.trim().length < 2 || busy !== null}>
                 <Plus size={13} /> Adicionar
               </button>
             </form>
@@ -164,6 +183,14 @@ export const ProblemasPanel: React.FC<{
                 {showDone ? <ChevronDown size={14} /> : <ChevronRight size={14} />} Resolvidos ({done.length})
               </button>
               {showDone && <ul className="prb-list">{done.map(row)}</ul>}
+            </div>
+          )}
+          {!compact && removed.length > 0 && (
+            <div className="prb-done">
+              <button type="button" className="prb-done-toggle" onClick={() => setShowRemoved((v) => !v)} aria-expanded={showRemoved}>
+                {showRemoved ? <ChevronDown size={14} /> : <ChevronRight size={14} />} Removidos ({removed.length})
+              </button>
+              {showRemoved && <ul className="prb-list">{removed.map(row)}</ul>}
             </div>
           )}
         </>

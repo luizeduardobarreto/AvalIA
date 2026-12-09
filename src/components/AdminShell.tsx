@@ -89,6 +89,13 @@ const MINI_STORAGE_KEY = "pulso_sidebar_mini";
 
 type CmdHit = { id: string; group: string; label: string; sub: string; run: () => void };
 
+// Rótulos de apresentação para as duas clínicas herdadas da demonstração.
+function exampleClinicLabel(id?: string): string | undefined {
+  if (id === "cli_helena") return "Ambiente de avaliação";
+  if (id === "cli_odontoprime") return "Ambiente de avaliação 2";
+  return undefined;
+}
+
 function getInitials(name: string): string {
   const parts = String(name || "P")
     .replace(/^(Dra?\.|Clínica)\s+/i, "")
@@ -172,7 +179,15 @@ export const AdminShell: React.FC<AdminShellProps> = ({
     }
   }, [cmdOpen]);
 
-  const clinicSlug = clinic?.slug || clinics[0]?.slug || "dra-helena-vilar";
+  const exampleLabel = exampleClinicLabel(clinic?.id);
+  const clinicLabel = exampleLabel || clinic?.name || "Clínica";
+  const accountName = user.id === "usr_admin" && user.name === "Dra. Helena Vilar"
+    ? "Conta de demonstração"
+    : user.name;
+  const identityName = exampleLabel ? clinicLabel : (professionalName || clinicLabel);
+  const identitySubtitle = exampleLabel ? "Ambiente de testes"
+    : professionalName ? clinic?.name : (clinic?.specialty || user.email);
+  const clinicLogo = exampleLabel ? undefined : clinic?.logoUrl;
   const activeNav = NAV_ITEMS.find((item) => item.id === section) || NAV_ITEMS[0];
 
   // Busca de verdade: pacientes e, para quem atende, CID e procedimento SUS.
@@ -231,8 +246,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({
       list.push({
         id: `clinic-${c.id}`,
         group: "Clínica",
-        label: c.name,
-        sub: `${c.specialty}${c.city ? ` · ${c.city}` : ""}`,
+        label: exampleClinicLabel(c.id) || c.name,
+        sub: exampleClinicLabel(c.id) ? "Ambiente de testes" : `${c.specialty}${c.city ? ` · ${c.city}` : ""}`,
         run: () => onSelectClinic(c.id),
       });
     }
@@ -256,7 +271,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
       ),
       ...remoteHits,
     ];
-  }, [clinics, clinicSlug, cmdQuery, onSelectClinic, onToggleTheme, theme, space, remoteHits]);
+  }, [clinics, cmdQuery, onSelectClinic, onToggleTheme, theme, space, remoteHits]);
 
   useEffect(() => {
     setCmdIndex(0);
@@ -329,14 +344,14 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             </button>
           </div>
 
-          <label className="px-clinic" title={clinic?.name}>
-            <span className={`px-clinic-avatar${clinic?.logoUrl ? " has-logo" : ""}`} aria-hidden="true">
-              {clinic?.logoUrl ? <img src={clinic.logoUrl} alt="" /> : getInitials(professionalName || clinic?.name || user.name)}
+          <label className="px-clinic" title={clinicLabel}>
+            <span className={`px-clinic-avatar${clinicLogo ? " has-logo" : ""}`} aria-hidden="true">
+              {clinicLogo ? <img src={clinicLogo} alt="" /> : getInitials(identityName)}
             </span>
             {!mini && (
               <span className="px-clinic-meta">
-                <span className="px-clinic-name">{professionalName || clinic?.name || "Clínica"}</span>
-                <span className="px-clinic-sub">{professionalName ? clinic?.name : (clinic?.specialty || user.email)}</span>
+                <span className="px-clinic-name">{identityName}</span>
+                <span className="px-clinic-sub">{identitySubtitle}</span>
               </span>
             )}
             {!mini && clinics.length > 1 && <ChevronDown size={15} className="px-clinic-chev" aria-hidden="true" />}
@@ -349,7 +364,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             >
               {clinics.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {exampleClinicLabel(c.id) || c.name}
                 </option>
               ))}
             </select>
@@ -410,7 +425,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             <div className="px-user" title={user.email}>
               {user.avatarUrl ? <img className="px-user-photo" src={user.avatarUrl} alt="" /> : null}
               <span>
-                Entrou como <strong>{user.name}</strong>
+                Entrou como <strong>{accountName}</strong>
               </span>
             </div>
           )}

@@ -7,7 +7,7 @@
 .prb-item { border: 1px solid var(--linha); border-radius: var(--raio-sm); background: var(--superficie); min-width: 0; }
 .prb-item.is-done { background: var(--rebaixo); }
 .prb-item.is-done .prb-label { color: var(--tinta-3); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--tinta-3) 45%, transparent); }
-.prb-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 6px; min-width: 0; }
+.prb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px 8px 6px; min-width: 0; }
 .prb-toggle { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: var(--raio-xs); background: transparent; color: var(--tinta-3); cursor: pointer; flex: none; }
 .prb-toggle:hover { background: var(--rebaixo); color: var(--tinta-1); }
 .prb-main { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }

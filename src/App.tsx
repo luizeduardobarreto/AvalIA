@@ -277,7 +277,7 @@ export const App: React.FC = () => {
         <Suspense fallback={<ModuleFallback />}>
           {!sectionAllowed(accesses,route.section) ? <ModuleFallback /> :
             route.section === "dashboard" ? <ClinicalDashboard key={adminCtx.clinic.id} clinicId={adminCtx.clinic.id} /> :
-            route.section === "perfil" ? <MeuPerfil theme={theme} onToggleTheme={toggleTheme} onSaved={refreshActive} /> :
+            route.section === "perfil" ? <MeuPerfil key={adminCtx.clinic.id} theme={theme} onToggleTheme={toggleTheme} onSaved={refreshActive} /> :
             route.section === "preferencias" ? <ReportSettings key={adminCtx.clinic.id} clinicId={adminCtx.clinic.id} /> :
             route.section === "configuracoes" ? <ClinicalSettings context={adminCtx} /> :
             <ClinicalWorkspace key={`${adminCtx.clinic.id}:${route.section}:${route.id || ""}:${route.assessmentId || ""}`} context={adminCtx} section={route.section} patientId={route.id} assessmentId={route.assessmentId} onChanged={refreshActive} />}

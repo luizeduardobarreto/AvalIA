@@ -1606,10 +1606,10 @@ export interface PatientProblem {
   id: string;
   cidCode: string;
   label: string;
-  status: "pendente" | "resolvido";
+  status: "pendente" | "resolvido" | "removido";
   openedAt: string;
   resolvedAt: string | null;
-  history: Array<{ at: string; by: string; action: "aberto" | "resolvido" | "reaberto" | "nota"; note?: string }>;
+  history: Array<{ at: string; by: string; action: "aberto" | "resolvido" | "reaberto" | "removido" | "nota"; note?: string }>;
 }
 
 export interface MeuPerfil {
@@ -2052,7 +2052,7 @@ export const api = {
       request<{ problems: PatientProblem[] }>(`/api/admin/patients/${encodeURIComponent(patientId)}/problemas`),
     novoProblema: (patientId: string, body: { label: string; cidCode?: string; note?: string }) =>
       request<{ problems: PatientProblem[] }>(`/api/admin/patients/${encodeURIComponent(patientId)}/problemas`, { method: "POST", body }),
-    mudarProblema: (patientId: string, problemId: string, body: { status?: "resolvido" | "pendente"; note?: string }) =>
+    mudarProblema: (patientId: string, problemId: string, body: { status?: PatientProblem["status"]; note?: string }) =>
       request<{ problems: PatientProblem[] }>(
         `/api/admin/patients/${encodeURIComponent(patientId)}/problemas/${encodeURIComponent(problemId)}`,
         { method: "PATCH", body },

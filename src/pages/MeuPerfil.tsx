@@ -4,13 +4,19 @@ import {api,type MeuPerfil as Perfil} from "../lib/api";
 import {navigate} from "../lib/router";
 import "../styles/meu-perfil.css";
 
+const councils = ["CRP", "CRM", "COREN", "CREFITO", "CRFa", "CRN", "CRO", "CRF", "CREF", "CRESS", "CRBM", "CRBio", "CRMV"];
+const states = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"];
+
 export function MeuPerfil({theme,onToggleTheme,onSaved}: {
   theme:"light"|"dark"; onToggleTheme:()=>void; onSaved?:()=>void;
 }) {
   const [profile,setProfile] = useState<Perfil|null>(null);
   const [name,setName] = useState("");
   const [specialty,setSpecialty] = useState("");
-  const [registry,setRegistry] = useState("");
+  const [council,setCouncil] = useState("");
+  const [state,setState] = useState("");
+  const [number,setNumber] = useState("");
+  const [legacyRegistry,setLegacyRegistry] = useState("");
   const [message,setMessage] = useState<{ok:boolean;text:string}|null>(null);
   const [saving,setSaving] = useState(false);
 
@@ -18,7 +24,14 @@ export function MeuPerfil({theme,onToggleTheme,onSaved}: {
     setProfile(value);
     setName(value.user.name);
     setSpecialty(value.professional?.specialty ?? "");
-    setRegistry(value.professional?.registry ?? "");
+    const registry = value.professional?.registry ?? "";
+    const parts = /^([A-Za-z]+)-([A-Z]{2}) (.+)$/.exec(registry);
+    const knownCouncil = councils.find(item=>item.toUpperCase()===parts?.[1].toUpperCase());
+    const recognized = Boolean(parts && knownCouncil && states.includes(parts[2]));
+    setCouncil(recognized ? knownCouncil ?? "" : "");
+    setState(recognized && parts ? parts[2] : "");
+    setNumber(recognized && parts ? parts[3] : "");
+    setLegacyRegistry(recognized ? "" : registry);
   }
 
   useEffect(()=>{
@@ -28,8 +41,16 @@ export function MeuPerfil({theme,onToggleTheme,onSaved}: {
     return ()=>{active=false;};
   },[]);
 
+  const editingRegistry = Boolean(council || state || number);
+  const registryReady = Boolean(council && state && number.trim());
+  const registry = registryReady ? `${council}-${state} ${number.trim()}` : legacyRegistry;
+
   async function save(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (editingRegistry && !registryReady) {
+      setMessage({ok:false,text:"Selecione o conselho e a UF e informe o número do registro."});
+      return;
+    }
     setSaving(true);setMessage(null);
     try {
       fill(await api.admin.salvarMeuPerfil({name:name.trim(),professional:profile?.professional ? {specialty,registry}:undefined}));
@@ -66,16 +87,42 @@ export function MeuPerfil({theme,onToggleTheme,onSaved}: {
           <input className="input" type="email" value={profile.user.email} readOnly/>
         </label>
       </section>
-      {profile.professional && <section className="panel av-profile-card">
+      <section className="panel av-profile-card">
         <h2>Identificação profissional</h2>
-        <label className="field-label">Especialidade
-          <input className="input" value={specialty} maxLength={80} onChange={event=>setSpecialty(event.target.value)}/>
-        </label>
-        <label className="field-label">Conselho de classe e registro
-          <input className="input" placeholder="Ex.: CRP 06/123456 ou CRM-SP 123456" value={registry} maxLength={80} onChange={event=>setRegistry(event.target.value)}/>
-        </label>
-        <small className="page-sub">O nome e o registro são usados na assinatura dos relatórios.</small>
-      </section>}
+        {profile.professional ? <>
+          <label className="field-label">Especialidade
+            <input className="input" value={specialty} maxLength={80} onChange={event=>setSpecialty(event.target.value)}/>
+          </label>
+          <div className="av-profile-registry">
+            <label className="field-label">Conselho de classe
+              <select className="input" value={council} required={editingRegistry} onChange={event=>setCouncil(event.target.value)}>
+                <option value="">Selecione</option>
+                {councils.map(item=><option key={item}>{item}</option>)}
+              </select>
+            </label>
+            <label className="field-label">Estado (UF)
+              <select className="input" value={state} required={editingRegistry} onChange={event=>setState(event.target.value)}>
+                <option value="">Selecione</option>
+                {states.map(item=><option key={item}>{item}</option>)}
+              </select>
+            </label>
+            <label className="field-label">Número do conselho
+              <input className="input" value={number} maxLength={68} required={editingRegistry}
+                placeholder={council==="CRP" ? "Ex.: 06/123456" : "Como consta no registro"}
+                onChange={event=>setNumber(event.target.value)}/>
+            </label>
+          </div>
+          {registry && <div className="av-profile-signature">
+            <small className="page-sub">{legacyRegistry && !registryReady ? "Registro cadastrado" : "Prévia da assinatura"}</small>
+            <strong>{name}</strong>
+            <span>{registry}</span>
+          </div>}
+          <small className="page-sub">O nome e o registro aparecem nos relatórios ao incluir a assinatura profissional.</small>
+        </> : <>
+          <p className="page-sub">Vincule esta conta a um profissional em Equipe e acessos para preencher o conselho e assinar relatórios.</p>
+          {profile.accesses.includes("gestao") && <button type="button" className="btn btn-secondary" onClick={()=>navigate("/admin/configuracoes")}>Abrir Equipe e acessos</button>}
+        </>}
+      </section>
       <div className="av-profile-actions">
         <button type="submit" className="btn btn-primary" disabled={saving || name.trim().length<3}>{saving?"Salvando…":"Salvar alterações"}</button>
       </div>

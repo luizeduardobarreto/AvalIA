@@ -31,6 +31,22 @@ try {
  assert.equal((await call(url,'PUT',{draft,revision:0},H)).status,409);
  const detail=await call(`/api/admin/patients/${id}`,'GET',undefined,H);assert.equal(detail.data.clinicalNotes.length,1);
  assert.ok(db.prepare('SELECT last_visit_at FROM patients WHERE id=?').get(id).last_visit_at);
+ const problemsUrl=`/api/admin/patients/${id}/problemas`;
+ const openedProblem=await call(problemsUrl,'POST',{label:'Queixa de teste',cidCode:'R51'},H);
+ assert.equal(openedProblem.status,201);
+ const problem=openedProblem.data.problems.find(item=>item.cidCode==='R51');
+ const problemUrl=problemsUrl+'/'+problem.id;
+ assert.equal((await call(problemUrl,'PATCH',{status:'removido'},{Cookie:nurse.cookie,'X-Clinic-Id':ctx.data.clinic.id})).status,403);
+ assert.equal((await call(problemUrl,'PATCH',{status:'removido'},{...H,'X-Clinic-Id':other.id})).status,404);
+ const resolvedProblem=await call(problemUrl,'PATCH',{status:'resolvido'},H);
+ assert.equal(resolvedProblem.status,200);
+ const removedProblem=await call(problemUrl,'PATCH',{status:'removido'},H);
+ assert.equal(removedProblem.status,200);
+ assert.deepEqual(removedProblem.data.problems.find(item=>item.id===problem.id).history.map(entry=>entry.action),
+   ['aberto','resolvido','removido']);
+ assert.deepEqual((await call(problemUrl,'PATCH',{status:'removido'},H)).data,removedProblem.data);
+ assert.equal((await call(problemUrl,'PATCH',{status:'pendente'},H)).status,409);
+ assert.deepEqual((await call(problemsUrl,'GET',undefined,H)).data,removedProblem.data);
  const groups = [[3,5,10,13,16,17,21],[2,4,7,9,15,19,20],[1,6,8,11,12,14,18]];
  const expected = [
    [['Normal',5],['Leve',2],['Moderada',4],['Severa',3],['Extremamente severa',8]],
@@ -98,7 +114,20 @@ try {
    assert.equal(denied.data.patientName,undefined);
    const opened=await call(publicForm+'/open','POST',credential);
    assert.deepEqual(opened.data,{instrument,patientName:'Paciente de teste AvalIA',birthDate:'2000-01-02'});
-   const submission={...credential,informant:'Respondente fictício',answers:Array(count).fill(1),context};
+   const informant=instrument==='dass21' ? undefined : 'Respondente fictício';
+   const partialAnswers=[0,...Array(count-1).fill(null)];
+   const partialContext=context.map(()=> '');
+   const draft=await call(publicForm+'/draft','POST',{...credential,informant,answers:partialAnswers,context:partialContext});
+   assert.equal(draft.status,200);
+   const stillPending=await call(remoteItem,'GET',undefined,H);
+   assert.ok(!stillPending.data.applications.find(item=>item.id===formId));
+   assert.equal(stillPending.data.revision,revision);
+   assert.equal((await call(publicForm+'/open','POST',credential)).data.draft.revision,draft.data.revision);
+   const resumed=await call(publicForm+'/open','POST',credential);
+   assert.deepEqual(resumed.data.draft.answers,partialAnswers);
+   assert.deepEqual(resumed.data.draft.context,partialContext);
+   assert.equal((await call(publicForm+'/draft','POST',{...credential,informant,answers:partialAnswers,context:partialContext})).status,409);
+   const submission={...credential,informant,answers:Array(count).fill(1),context,draftRevision:draft.data.revision};
    assert.equal((await call(publicForm+'/submit','POST',{...submission,answers:[null,...submission.answers.slice(1)]})).status,400);
    assert.equal((await call(publicForm+'/submit','POST',submission)).status,200);
    assert.equal((await call(publicForm+'/submit','POST',submission)).status,410);
@@ -107,7 +136,9 @@ try {
    assert.equal(received.data.revision,revision+1);
    assert.equal((await call(remoteItem,'PUT',{...invite.data.assessment},H)).status,409);
    const imported=received.data.applications.find(item=>item.id===formId);
+   assert.equal(imported.informant,informant ?? 'Paciente de teste AvalIA');
    assert.deepEqual(imported.answers,submission.answers);
+   assert.equal(db.prepare('SELECT draft_json FROM assessment_form_invites WHERE id=?').get(formId).draft_json,null);
    assert.deepEqual(imported.online.context,context);
    assert.deepEqual(imported.rows,scoreAssessmentApplication(imported));
    assert.ok(received.data.invitations.find(item=>item.id===formId).receivedAt);
@@ -124,7 +155,7 @@ try {
  // Keep the independent fixture outside of the dashboard's active assessments.
  assert.equal((await call(remoteItem+'/lifecycle','POST',{action:'delete',revision:expired.data.assessment.revision},H)).status,200);
  const profile=await call('/api/admin/me/perfil','PUT',{
-   name:'Profissional AvalIA de Teste', professional:{registry:'CRP 06/123456'},
+   name:'Profissional AvalIA de Teste', professional:{registry:'CRP-SP 06/123456'},
  },H);
  assert.equal(profile.status,200);
  assert.equal(profile.data.professional.name,'Profissional AvalIA de Teste');
@@ -132,7 +163,7 @@ try {
  assert.equal(refreshedContext.data.professionalId,profile.data.professional.id);
  assert.equal(refreshedContext.data.professionals.find(prof=>prof.id===refreshedContext.data.professionalId).name,profile.data.professional.name);
  assert.equal(refreshedContext.data.clinic.name,ctx.data.clinic.name);
- const signer={name:'Profissional AvalIA de Teste',registry:'CRP 06/123456'};
+ const signer={name:'Profissional AvalIA de Teste',registry:'CRP-SP 06/123456'};
  assert.deepEqual((await call(assessmentUrl,'GET',undefined,H)).data.signer,signer);
  const assessment=await call(assessmentUrl,'POST',{},H);
  assert.equal(assessment.status,201);
@@ -255,8 +286,8 @@ try {
  const dashboardUrl='/api/admin/clinical-dashboard';
  const calendarMonth='2026-12';
  const calendarUrl=`${dashboardUrl}?month=${calendarMonth}`;
- const proEmail='profissional-piloto@example.test';
- const proPassword='Senha inicial de teste 123!';
+ const proEmail=`profissional-${crypto.randomUUID()}@example.test`;
+ const proPassword=crypto.randomUUID();
  const member=await call('/api/admin/acessos','POST',{name:'Profissional Piloto',email:proEmail,password:proPassword,
    accesses:['profissional'],professionalId:'new',professionalRole:'Psicologia',registry:'CRP 00/000000'},H);
  assert.equal(member.status,201,JSON.stringify(member.data));

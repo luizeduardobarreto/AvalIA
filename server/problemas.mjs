@@ -1,7 +1,7 @@
 /**
  * Lista de problemas do paciente: cada queixa ou CID vira um item que fica
  * "pendente" até o profissional marcar "resolvido". Nada se apaga: cada passo
- * (abriu, resolveu, voltou, anotação) entra no histórico do item.
+ * (abriu, resolveu, voltou, removeu, anotação) entra no histórico do item.
  */
 import express from "express";
 import { makeId } from "./db.mjs";
@@ -44,7 +44,7 @@ const format = (r) => ({
   history: parseHistory(r.history_json),
 });
 
-function push(db, row, entry) {
+function push(row, entry) {
   const history = [...parseHistory(row.history_json), entry];
   return JSON.stringify(history.slice(-60));
 }
@@ -56,7 +56,7 @@ function push(db, row, entry) {
 export function touchProblemFromNote(db, { clinicId, patientId, cidCode, cidLabel, by, at }) {
   const code = String(cidCode || "").trim().toUpperCase();
   if (!code) return;
-  const row = db.prepare("SELECT * FROM patient_problems WHERE clinic_id = ? AND patient_id = ? AND cid_code = ? ORDER BY opened_at DESC LIMIT 1").get(clinicId, patientId, code);
+  const row = db.prepare("SELECT * FROM patient_problems WHERE clinic_id = ? AND patient_id = ? AND cid_code = ? AND status != 'removido' ORDER BY opened_at DESC LIMIT 1").get(clinicId, patientId, code);
   if (!row) {
     db.prepare(
       `INSERT INTO patient_problems (id, clinic_id, patient_id, cid_code, label, status, history_json, opened_at, updated_at)
@@ -66,7 +66,7 @@ export function touchProblemFromNote(db, { clinicId, patientId, cidCode, cidLabe
   }
   if (row.status === "resolvido") {
     db.prepare("UPDATE patient_problems SET status = 'pendente', resolved_at = NULL, history_json = ?, updated_at = ? WHERE id = ?").run(
-      push(db, row, { at, by, action: "reaberto", note: "Voltou em nova evolução" }),
+      push(row, { at, by, action: "reaberto", note: "Voltou em nova evolução" }),
       at,
       row.id,
     );
@@ -103,7 +103,7 @@ export function createProblemasRouter(db) {
   const patientOf = (req) => db.prepare("SELECT id FROM patients WHERE id = ? AND clinic_id = ?").get(req.params.id, req.clinic.id);
   const list = (req) =>
     db
-      .prepare("SELECT * FROM patient_problems WHERE clinic_id = ? AND patient_id = ? ORDER BY CASE status WHEN 'pendente' THEN 0 ELSE 1 END, COALESCE(resolved_at, opened_at) DESC")
+      .prepare("SELECT * FROM patient_problems WHERE clinic_id = ? AND patient_id = ? ORDER BY CASE status WHEN 'pendente' THEN 0 WHEN 'resolvido' THEN 1 ELSE 2 END, COALESCE(resolved_at, opened_at) DESC")
       .all(req.clinic.id, req.params.id)
       .map(format);
 
@@ -127,26 +127,30 @@ export function createProblemasRouter(db) {
     return res.status(201).json({ problems: list(req) });
   });
 
-  /** status: resolvido | pendente; ou só uma anotação no histórico. */
+  /** Alteração de situação ou anotação no histórico. */
   router.patch("/patients/:id/problemas/:problemId", (req, res) => {
     const row = db.prepare("SELECT * FROM patient_problems WHERE id = ? AND clinic_id = ? AND patient_id = ?").get(req.params.problemId, req.clinic.id, req.params.id);
     if (!row) return res.status(404).json({ error: "Problema não encontrado.", code: "NOT_FOUND" });
     const status = req.body?.status;
     const note = String(req.body?.note || "").trim().slice(0, 400);
-    if (status !== undefined && status !== "resolvido" && status !== "pendente") return res.status(400).json({ error: "Situação inválida.", code: "INVALID_STATUS" });
+    if (status !== undefined && status !== "resolvido" && status !== "pendente" && status !== "removido") return res.status(400).json({ error: "Situação inválida.", code: "INVALID_STATUS" });
+    if (row.status === "removido") {
+      if (status === "removido") return res.json({ problems: list(req) });
+      return res.status(409).json({ error: "Este problema foi removido.", code: "PROBLEM_REMOVED" });
+    }
     if (status === undefined && !note) return res.status(400).json({ error: "Nada para registrar.", code: "EMPTY" });
     const at = new Date().toISOString();
     const by = whoIs(req);
     let action = "nota";
     let next = row.status;
     if (status && status !== row.status) {
-      action = status === "resolvido" ? "resolvido" : "reaberto";
+      action = status === "pendente" ? "reaberto" : status;
       next = status;
     }
     db.prepare("UPDATE patient_problems SET status = ?, resolved_at = ?, history_json = ?, updated_at = ? WHERE id = ?").run(
       next,
-      next === "resolvido" ? (row.status === "resolvido" ? row.resolved_at : at) : null,
-      push(db, row, { at, by, action, note }),
+      next === "pendente" ? null : next === "resolvido" && row.status !== "resolvido" ? at : row.resolved_at,
+      push(row, { at, by, action, note }),
       at,
       row.id,
     );

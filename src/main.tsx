@@ -17,13 +17,14 @@ import "./styles/configuracoes.css";
 import "./styles/atendimento.css";
 import "./styles/clinic-stat.css";
 import "./styles/clinica-ui.css";
+import { PublicAssessmentForm } from "./components/PublicAssessmentForm";
 import { App } from "./App";
 
 const rootEl = document.getElementById("root");
 if (rootEl) {
   ReactDOM.createRoot(rootEl).render(
     <React.StrictMode>
-      <App />
+      {window.location.pathname === "/responder-avaliacao" ? <PublicAssessmentForm /> : <App />}
     </React.StrictMode>,
   );
 }

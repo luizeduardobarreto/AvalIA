@@ -75,6 +75,54 @@ try {
  assert.equal((await call(assessmentUrl)).status,401);
  assert.equal((await call(assessmentUrl,'GET',undefined,{Cookie:reception.cookie,'X-Clinic-Id':ctx.data.clinic.id})).status,403);
  assert.equal((await call(assessmentUrl,'GET',undefined,{...H,'X-Clinic-Id':other.id})).status,404);
+ // Invitations reserve a slot, require verification and import one scored application.
+ const remoteDraft=await call(assessmentUrl,'POST',{},H);
+ const remoteItem=assessmentUrl+'/'+remoteDraft.data.id;
+ const publicForm='/api/public/assessment-form';
+ let revision=remoteDraft.data.revision;
+ assert.equal((await call(remoteItem+'/forms','POST',{instrument:'family',revision})).status,401);
+ for (const [instrument,count,context] of [
+   ['family',41,['Mãe','5',...Array(8).fill('2'),'','','']],
+   ['school',26,['1º ano','4',...Array(9).fill('1')]],
+   ['dass21',21,[]],
+   ['scaredParent',41,['Pai','','','']],
+ ]) {
+   const invite=await call(remoteItem+'/forms','POST',{instrument,revision},H);
+   assert.equal(invite.status,201,JSON.stringify(invite.data));
+   revision=invite.data.assessment.revision;
+   const {token,formId}=invite.data;
+   assert.ok(!JSON.stringify(invite.data.assessment).includes(token));
+   const credential={token,birthDate:'2000-01-02'};
+   const denied=await call(publicForm+'/open','POST',{...credential,birthDate:'2001-01-02'});
+   assert.equal(denied.status,403);
+   assert.equal(denied.data.patientName,undefined);
+   const opened=await call(publicForm+'/open','POST',credential);
+   assert.deepEqual(opened.data,{instrument,patientName:'Paciente de teste AvalIA',birthDate:'2000-01-02'});
+   const submission={...credential,informant:'Respondente fictício',answers:Array(count).fill(1),context};
+   assert.equal((await call(publicForm+'/submit','POST',{...submission,answers:[null,...submission.answers.slice(1)]})).status,400);
+   assert.equal((await call(publicForm+'/submit','POST',submission)).status,200);
+   assert.equal((await call(publicForm+'/submit','POST',submission)).status,410);
+   assert.equal((await call(publicForm+'/open','POST',credential)).status,410);
+   const received=await call(remoteItem,'GET',undefined,H);
+   assert.equal(received.data.revision,revision+1);
+   assert.equal((await call(remoteItem,'PUT',{...invite.data.assessment},H)).status,409);
+   const imported=received.data.applications.find(item=>item.id===formId);
+   assert.deepEqual(imported.answers,submission.answers);
+   assert.deepEqual(imported.online.context,context);
+   assert.deepEqual(imported.rows,scoreAssessmentApplication(imported));
+   assert.ok(received.data.invitations.find(item=>item.id===formId).receivedAt);
+   revision=received.data.revision;
+ }
+ const canceled=await call(remoteItem+'/forms','POST',{instrument:'dass21',revision},H);
+ assert.equal(canceled.status,201);
+ assert.equal((await call(remoteItem,'PUT',{...canceled.data.assessment,finalize:true},H)).status,409);
+ assert.equal((await call(remoteItem+'/forms/'+canceled.data.formId,'DELETE',undefined,H)).status,200);
+ assert.equal((await call(publicForm+'/open','POST',{token:canceled.data.token,birthDate:'2000-01-02'})).status,410);
+ const expired=await call(remoteItem+'/forms','POST',{instrument:'dass21',revision:canceled.data.assessment.revision},H);
+ db.prepare('UPDATE assessment_form_invites SET expires_at=? WHERE id=?').run(Date.now()-1,expired.data.formId);
+ assert.equal((await call(publicForm+'/open','POST',{token:expired.data.token,birthDate:'2000-01-02'})).status,410);
+ // Keep the independent fixture outside of the dashboard's active assessments.
+ assert.equal((await call(remoteItem+'/lifecycle','POST',{action:'delete',revision:expired.data.assessment.revision},H)).status,200);
  const profile=await call('/api/admin/me/perfil','PUT',{
    name:'Profissional AvalIA de Teste', professional:{registry:'CRP 06/123456'},
  },H);

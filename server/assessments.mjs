@@ -1,13 +1,29 @@
 import sanitizeHtml from 'sanitize-html';
-import { hasClinicalAccess } from './auth.mjs';
+import { createHash, randomBytes } from 'node:crypto';
+import { createRateLimiter, hasClinicalAccess } from './auth.mjs';
 import { scoreAssessmentApplication } from './assessment-scoring.mjs';
 
 const path = '/patients/:id/assessments';
 const sizes = {dass21:21, scaredParent:41, family:41, school:26};
+const inviteLifetime = 14 * 24 * 60 * 60 * 1000;
+const tokenDigest = token => createHash('sha256').update(token).digest('hex');
+const answerMax = (instrument, index) => instrument === 'family' && index >= 26 ? 1 : instrument === 'scaredParent' ? 2 : 3;
+const activeInvites = "assessment_id=? AND received_at IS NULL AND revoked_at IS NULL AND expires_at>?";
+const today = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const resultKey = /^[0-9a-f-]{36}:[0-9a-f-]{36}:\d{1,10}$/i;
 const resultKinds = ['table','chart'];
 const image = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+function withFormTransaction(db, operation) {
+  db.exec('SAVEPOINT assessment_form');
+  try {
+    operation();
+    db.exec('RELEASE assessment_form');
+  } catch (error) {
+    db.exec('ROLLBACK TO assessment_form; RELEASE assessment_form');
+    throw error;
+  }
+}
 function reportAppearance(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Aparência do relatório inválida.');
   const {header,footer,accent,alignment,showBrand,letterhead,signatureImage,top,bottom,left,right} = raw;
@@ -70,7 +86,7 @@ function normalize(body, patient, resolveResult) {
       typeof app.informant !== 'string' || app.informant.length > 120 ||
       !['','F','M'].includes(app.normSex) || !Array.isArray(app.answers) ||
       app.answers.length !== sizes[app.instrument] ||
-      app.answers.some((n,i) => n !== null && (!Number.isInteger(n) || n < 0 || n > (app.instrument === 'family' && i >= 26 ? 1 : app.instrument === 'scaredParent' ? 2 : 3)))) throw Error('Aplicação inválida.');
+      app.answers.some((n,i) => n !== null && (!Number.isInteger(n) || n < 0 || n > answerMax(app.instrument,i)))) throw Error('Aplicação inválida.');
     ids.add(app.id);
     const {id,instrument,date,informant,normSex,answers} = app;
     const age = ageAt(patient.birth_date,date);
@@ -104,6 +120,11 @@ export function installAssessments(router, db) {
   db.exec(`CREATE TABLE IF NOT EXISTS clinical_assessments (
     id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL, patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL, revision INTEGER NOT NULL, payload TEXT NOT NULL, finalized_at TEXT, updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS assessment_form_invites (
+      id TEXT PRIMARY KEY, assessment_id TEXT NOT NULL REFERENCES clinical_assessments(id) ON DELETE CASCADE,
+      token_digest TEXT NOT NULL UNIQUE, instrument TEXT NOT NULL, expires_at INTEGER NOT NULL,
+      received_at TEXT, revoked_at TEXT);
+    CREATE INDEX IF NOT EXISTS assessment_form_invites_assessment ON assessment_form_invites(assessment_id);
     CREATE TABLE IF NOT EXISTS clinical_assessment_final_versions (
       assessment_id TEXT NOT NULL REFERENCES clinical_assessments(id) ON DELETE CASCADE,
       revision INTEGER NOT NULL, payload TEXT NOT NULL, finalized_at TEXT NOT NULL,
@@ -130,7 +151,11 @@ export function installAssessments(router, db) {
     const name = row?.name?.trim(), registry = row?.registry?.trim();
     return name && registry ? {name,registry} : null;
   };
-  const view = row => ({...JSON.parse(row.payload),id:row.id,revision:row.revision,finalizedAt:row.finalized_at,deletedAt:row.deleted_at,updatedAt:row.updated_at});
+  const invites = db.prepare(`SELECT id,instrument,expires_at AS expiresAt,received_at AS receivedAt,revoked_at AS revokedAt
+    FROM assessment_form_invites WHERE assessment_id=? ORDER BY rowid DESC`);
+  const pending = db.prepare(`SELECT COUNT(*) AS total FROM assessment_form_invites WHERE ${activeInvites}`);
+  const revokeAll = db.prepare('UPDATE assessment_form_invites SET revoked_at=? WHERE assessment_id=? AND received_at IS NULL AND revoked_at IS NULL');
+  const view = row => ({...JSON.parse(row.payload), invitations:invites.all(row.id),id:row.id,revision:row.revision,finalizedAt:row.finalized_at,deletedAt:row.deleted_at,updatedAt:row.updated_at});
   router.get(path,(req,res) => {
     const rows = db.prepare(`SELECT id,revision,finalized_at AS finalizedAt,deleted_at AS deletedAt,updated_at AS updatedAt,
       json_extract(payload,'$.title') AS title FROM clinical_assessments
@@ -160,8 +185,11 @@ export function installAssessments(router, db) {
         throw error;
       }
     } else if ((action==='delete' && !row.deleted_at) || (action==='restore' && row.deleted_at)) {
-      db.prepare('UPDATE clinical_assessments SET deleted_at=?,revision=revision+1,updated_at=? WHERE id=?')
-        .run(action==='delete'?now:null,now,row.id);
+      withFormTransaction(db,()=>{
+        db.prepare('UPDATE clinical_assessments SET deleted_at=?,revision=revision+1,updated_at=? WHERE id=?')
+          .run(action==='delete'?now:null,now,row.id);
+        if (action==='delete') revokeAll.run(now,row.id);
+      });
     } else return res.status(409).json({error:'A ação não está disponível para o estado atual da avaliação.'});
     res.json(view(find.get(...key(req),row.id)));
   });
@@ -211,6 +239,35 @@ export function installAssessments(router, db) {
       .run(id,...key(req),JSON.stringify(payload),now);
     res.status(201).json(view(find.get(...key(req),id)));
   });
+  router.post(path+'/:assessmentId/forms',(req,res) => {
+    const row = visible(...key(req),req.params.assessmentId);
+    if (!row) return res.status(404).json({error:'Avaliação não encontrada.'});
+    if (req.verComo || row.finalized_at || row.revision !== req.body?.revision)
+      return res.status(409).json({error:'Atualize o rascunho antes de gerar um formulário.'});
+    const {instrument} = req.body;
+    if (!Object.hasOwn(sizes,instrument)) return res.status(400).json({error:'Instrumento inválido.'});
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(res.locals.assessmentPatient.birth_date || ''))
+      return res.status(400).json({error:'Cadastre a data de nascimento do paciente antes de gerar um link.'});
+    if (JSON.parse(row.payload).applications.length + pending.get(row.id,Date.now()).total >= 12)
+      return res.status(409).json({error:'A avaliação atingiu o limite de aplicações e convites ativos.'});
+    const id = crypto.randomUUID();
+    const token = randomBytes(32).toString('base64url');
+    const now = new Date().toISOString();
+    withFormTransaction(db,()=>{
+      db.prepare('INSERT INTO assessment_form_invites(id,assessment_id,token_digest,instrument,expires_at) VALUES(?,?,?,?,?)')
+        .run(id,row.id,tokenDigest(token),instrument,Date.now()+inviteLifetime);
+      db.prepare('UPDATE clinical_assessments SET revision=revision+1,updated_at=? WHERE id=?').run(now,row.id);
+    });
+    res.set('Cache-Control','no-store').status(201).json({token,formId:id,assessment:view(find.get(...key(req),row.id))});
+  });
+  router.delete(path+'/:assessmentId/forms/:formId',(req,res) => {
+    const row = visible(...key(req),req.params.assessmentId);
+    if (!row || req.verComo) return res.status(404).json({error:'Avaliação não encontrada.'});
+    const changed = db.prepare(`UPDATE assessment_form_invites SET revoked_at=? WHERE id=? AND ${activeInvites}`)
+      .run(new Date().toISOString(),req.params.formId,row.id,Date.now());
+    if (!changed.changes) return res.status(409).json({error:'O formulário já foi encerrado. Atualize a avaliação.'});
+    res.json({invitations:invites.all(row.id)});
+  });
   router.put(path+'/:assessmentId',(req,res) => {
     const row = visible(...key(req),req.params.assessmentId);
     if (!row) return res.status(404).json({error:'Avaliação não encontrada.'});
@@ -231,6 +288,13 @@ export function installAssessments(router, db) {
         const {instrument,date,informant,rows,rule} = app;
         return {instrument,date,informant,rows,rule,title:sourcePayload.title};
       });
+      const online = new Map(previous.applications.filter(app=>app.online).map(app=>[app.id,app]));
+      for (const app of payload.applications) {
+        const original = online.get(app.id);
+        if (!original) continue;
+        if (app.instrument !== original.instrument) throw Error('A versão de um formulário recebido não pode ser alterada.');
+        app.online = original.online;
+      }
       if (req.body.appearance !== undefined) payload.appearance = reportAppearance(req.body.appearance);
       else if (previous.appearance) payload.appearance = previous.appearance;
     }
@@ -242,11 +306,76 @@ export function installAssessments(router, db) {
     }
     const now = new Date().toISOString();
     const final = req.body.finalize === true;
+    const waiting = pending.get(row.id,Date.now()).total;
+    if (payload.applications.length + waiting > 12 || (final && waiting))
+      return res.status(409).json({error:final ? 'Aguarde as respostas ou cancele os links pendentes antes de finalizar.' :
+        'O limite de 12 inclui os formulários pendentes.'});
     if (final && ((!payload.applications.length && !/[^\s<>]/.test(payload.report.replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ')) && !Object.keys(payload.results).length && !payload.report.includes('<img ')) || payload.applications.some(app => !app.informant || app.answers.includes(null)))) {
       return res.status(400).json({error:'Complete as respostas e identifique os informantes antes de finalizar.'});
     }
     db.prepare('UPDATE clinical_assessments SET payload=?,revision=revision+1,updated_at=?,finalized_at=? WHERE id=?')
       .run(JSON.stringify(payload),now,final ? now : null,row.id);
     res.json(view(find.get(...key(req),row.id)));
+  });
+}
+
+export function installPublicAssessmentForms(app, db, csrfGuard) {
+  const route = '/api/public/assessment-form';
+  const byIp = createRateLimiter({windowMs:15*60*1000,maxAttempts:60});
+  const byToken = createRateLimiter({windowMs:15*60*1000,maxAttempts:12});
+  function access(req,res,next) {
+    res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});
+    const {token,birthDate} = req.body ?? {};
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token))
+      return res.status(404).json({error:'Link indisponível.'});
+    const digest = tokenDigest(token);
+    if (!byIp.check(req.ip).allowed || !byToken.check(digest).allowed)
+      return res.status(429).json({error:'Muitas tentativas. Aguarde alguns minutos.'});
+    byIp.hit(req.ip);
+    const row = db.prepare(`SELECT invite.*, a.payload, a.finalized_at, a.deleted_at, p.name, p.birth_date
+      FROM assessment_form_invites invite JOIN clinical_assessments a ON a.id=invite.assessment_id
+      JOIN patients p ON p.id=a.patient_id AND p.clinic_id=a.clinic_id WHERE invite.token_digest=?`).get(digest);
+    if (!row || row.received_at || row.revoked_at || row.deleted_at || row.finalized_at || row.expires_at<=Date.now())
+      return res.status(410).json({error:'Este formulário foi encerrado ou o link expirou.'});
+    if (!row.birth_date || birthDate !== row.birth_date) {
+      byToken.hit(digest);
+      return res.status(403).json({error:'Confira a data de nascimento do paciente.'});
+    }
+    res.locals.formInvite = row;
+    next();
+  }
+  app.post(route+'/open',csrfGuard,access,(_req,res) => {
+    const row = res.locals.formInvite;
+    res.json({instrument:row.instrument,patientName:row.name,birthDate:row.birth_date});
+  });
+  app.post(route+'/submit',csrfGuard,access,(req,res) => {
+    const row = res.locals.formInvite;
+    const {answers,informant,context} = req.body;
+    const {instrument} = row;
+    const fieldCount = {family:13,school:11,scaredParent:4,dass21:0}[instrument];
+    if (!Array.isArray(answers) || answers.length!==sizes[instrument] ||
+        answers.some((answer,i)=>!Number.isInteger(answer) || answer<0 || answer>answerMax(instrument,i)) ||
+        typeof informant!=='string' || !informant.trim() || informant.length>120 ||
+        !Array.isArray(context) || context.length!==fieldCount ||
+        context.some(value=>typeof value!=='string' || value.length>120) ||
+        ((instrument==='family' || instrument==='school') &&
+          context.slice(2,instrument==='family'?10:11).some(value=>!['0','1','2','3'].includes(value)))) {
+      return res.status(400).json({error:'Confira a identificação e complete todos os itens do formulário.'});
+    }
+    const payload = JSON.parse(row.payload);
+    if (payload.applications.length>=12) return res.status(409).json({error:'Peça ao profissional para revisar a avaliação.'});
+    const now = new Date().toISOString();
+    const date = today();
+    const age = ageAt(row.birth_date,date);
+    const normSex = '';
+    const rows = scoreAssessmentApplication({instrument,answers,age,normSex});
+    payload.applications.push({id:row.id,instrument,date,informant:informant.trim(),answers,age,normSex,rows,rule:rules[instrument],
+      table:false,chart:false,online:{receivedAt:now,answers,informant:informant.trim(),context:context.map(value=>value.trim())}});
+    withFormTransaction(db,()=>{
+      db.prepare('UPDATE assessment_form_invites SET received_at=? WHERE id=?').run(now,row.id);
+      db.prepare('UPDATE clinical_assessments SET payload=?,revision=revision+1,updated_at=? WHERE id=?')
+        .run(JSON.stringify(payload),now,row.assessment_id);
+    });
+    res.json({ok:true});
   });
 }

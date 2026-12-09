@@ -1,3 +1,4 @@
+import { installPublicAssessmentForms } from './assessments.mjs';
 import { createMidiaRouter, createMidiaStatic, ensureMidiaSchema } from "./midia.mjs";
 import { createGestaoRouter } from "./routes-gestao.mjs";
 import fs from "node:fs";
@@ -108,6 +109,7 @@ export function createApp({
   // Rotas de autenticacao e rotas publicas
   app.use("/api/auth", createAuthRouter(db, { rateLimiter }));
   app.use("/api/public/whatsapp", createWhatsAppWebhookRouter(db, wa));
+  installPublicAssessmentForms(app, db, csrfGuard);
   app.use("/api/public", createPublicRouter(db));
   app.use("/api/admin", createClinicalRedactor());
   app.use(
@@ -169,6 +171,10 @@ export function createApp({
       };
       const esc = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
       app.get(/^\/(?!api\/).*/, (req, res) => {
+        if (req.path === "/responder-avaliacao") {
+          res.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow"});
+          return res.sendFile(indexHtml);
+        }
         const m = req.path.match(/^\/(?:c\/([^/]+)\/?)?$/);
         if (!m) return res.sendFile(indexHtml);
         const clinic = m[1]

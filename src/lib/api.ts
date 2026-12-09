@@ -1,5 +1,5 @@
 import type {ClinicalDashboardData,ClinicalReminder,ReminderInput} from "./clinical-dashboard";
-import type { Assessment, AssessmentSummary, ReportAppearance, ReportSigner } from "./assessments";
+import type { Assessment, AssessmentSummary, Instrument, ReportAppearance, ReportSigner } from "./assessments";
 import { readVerComo } from "./ver-como";
 /* ==========================================================================
    AvalIA — Cliente HTTP Tipado (Publico, Auth, Admin, Growth e DATASUS/SUS)
@@ -1994,6 +1994,14 @@ export const api = {
     listAssessments: (id: string, clinicId: string) => request<{assessments: AssessmentSummary[]; patientName: string; signer: ReportSigner | null}>(`/api/admin/patients/${encodeURIComponent(id)}/assessments`, {clinicId}),
     createAssessment: (id: string, clinicId: string, copyFrom?:string) => request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments`, {method:"POST", body:{copyFrom}, clinicId}),
     getAssessment: (id: string, assessmentId: string, clinicId: string) => request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(assessmentId)}`, {clinicId}),
+    createAssessmentForm: (id:string, assessment:Assessment, instrument:Instrument, clinicId:string) =>
+      request<{token:string; formId:string; assessment:Assessment}>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(assessment.id)}/forms`, {
+        method:"POST", body:{instrument,revision:assessment.revision}, clinicId,
+      }),
+    revokeAssessmentForm: (id:string, assessmentId:string, formId:string, clinicId:string) =>
+      request<{invitations:Assessment["invitations"]}>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(assessmentId)}/forms/${encodeURIComponent(formId)}`, {
+        method:"DELETE", clinicId,
+      }),
     changeAssessmentState: (id: string, item: AssessmentSummary, action: "reopen" | "delete" | "restore", clinicId: string) =>
       request<Assessment>(`/api/admin/patients/${encodeURIComponent(id)}/assessments/${encodeURIComponent(item.id)}/lifecycle`, {
         method:"POST", body:{action,revision:item.revision}, clinicId,

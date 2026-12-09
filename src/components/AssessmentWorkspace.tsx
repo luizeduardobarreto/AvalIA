@@ -1,10 +1,18 @@
 import {useEffect, useState} from 'react';
 import {api} from '../lib/api';
 import {dassItems, defaultReportAppearance, scaredParentItems, instruments, type Application, type Assessment, type AssessmentSummary, type Instrument, type ReportResult, type ReportSigner} from '../lib/assessments';
+import {formContextLabels, formatFormContext} from '../lib/assessmentForms';
 import {RichTextEditor} from './RichTextEditor';
 import {ReportResultsContext,ResultTable} from './ReportResults';
 import {AssessmentReport,resultLabel} from './AssessmentReport';
 import '../styles/assessments.css';
+
+const instrumentGroups = {
+  barkley:{label:'Barkley',versions:[['family','Pais / família'],['school','Escola / professores']]},
+  dass:{label:'DASS-21',versions:[['dass21','Autorrelato']]},
+  scared:{label:'SCARED',versions:[['scaredParent','Pais / cuidadores']]},
+} as const;
+type InstrumentGroup = keyof typeof instrumentGroups;
 
 function applicationResults(assessment:Assessment, own=false): Record<string,ReportResult> {
   return Object.fromEntries(assessment.applications.flatMap(app=>
@@ -36,6 +44,14 @@ function ApplicationForm({application, locked, onChange, onRemove}: {
       {!locked && <button className="btn btn-secondary btn-sm" onClick={()=>{if (window.confirm('Remover esta aplicação do rascunho?')) onRemove();}}>Remover aplicação</button>}
     </header>
     <div className="page-sub">{answers.filter(answer=>answer !== null).length} de {answers.length} respostas</div>
+    {application.online && <details>
+      <summary>Resposta online recebida em {new Date(application.online.receivedAt).toLocaleString('pt-BR')}</summary>
+      <p>Respondente: {application.online.informant}</p>
+      {application.online.context.map((value,i)=>value && <p key={i}>
+        <strong>{formContextLabels[instrument][i]}:</strong> {formatFormContext(instrument,i,value)}
+      </p>)}
+      <p>Respostas enviadas: {application.online.answers.join(', ')}</p>
+    </details>}
     {expanded && <>
       <fieldset disabled={locked} className="av-assessment-fields">
         <label className="field-label">Data da aplicação<input className="input" type="date" value={application.date}
@@ -92,6 +108,9 @@ export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onCl
   const [source,setSource] = useState('');
   const [external,setExternal] = useState<Record<string,ReportResult>>({});
   const [chosen,setChosen] = useState('');
+  const [group,setGroup] = useState<InstrumentGroup|''>('');
+  const [version,setVersion] = useState<Instrument|''>('');
+  const [share,setShare] = useState<Record<string,string>>({});
   const [parts,setParts] = useState({table:true,chart:false});
 
   useEffect(()=>{
@@ -152,6 +171,39 @@ export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onCl
     } catch (error) {setError((error as Error).message);}
     finally {setBusy(false);}
   }
+  async function createForm() {
+    if (!draft || !version || busy) return;
+    const current = dirty ? await save(false) : draft;
+    if (!current) return;
+    setBusy(true);setError('');
+    try {
+      const result = await api.admin.createAssessmentForm(patientId,current,version,clinicId);
+      setDraft(result.assessment);
+      setList(existing=>[result.assessment,...existing.filter(item=>item.id!==current.id)]);
+      setShare(previous=>({...previous,[result.formId]:window.location.origin+'/responder-avaliacao#'+result.token}));
+      setStatus('Link criado. Compartilhe com o respondente antes de sair da avaliação.');
+    } catch (failure) {setError((failure as Error).message);}
+    finally {setBusy(false);}
+  }
+  async function revokeForm(formId:string) {
+    if (!draft || busy || !window.confirm('Cancelar este link? O respondente perderá o acesso ao formulário.')) return;
+    setBusy(true);setError('');
+    try {
+      const {invitations} = await api.admin.revokeAssessmentForm(patientId,draft.id,formId,clinicId);
+      setDraft({...draft,invitations});
+      setShare(previous=>Object.fromEntries(Object.entries(previous).filter(([id])=>id!==formId)));
+      setStatus('Link cancelado.');
+    } catch (failure) {setError((failure as Error).message);}
+    finally {setBusy(false);}
+  }
+  async function refreshForms() {
+    if (!draft || busy || (dirty && !window.confirm('Recarregar a avaliação e descartar as alterações locais ainda não salvas?'))) return;
+    await open(draft.id);
+  }
+  async function copyForm(url:string) {
+    try {await navigator.clipboard.writeText(url);setStatus('Link copiado.');}
+    catch {setError('Selecione o endereço no campo e copie manualmente.');}
+  }
   function closePreview() {setPreview(false);setReview(false);setAutoPrint(false);}
   async function signReport(print:boolean) {
     if (!draft || !signer) return;
@@ -195,7 +247,31 @@ export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onCl
     finally {setBusy(false);}
   }
   const locked = busy || !!draft?.finalizedAt;
-  const ready = !!draft && draft.applications.every(app=>app.informant.trim() && !app.answers.includes(null) && app.rows)
+  const invites = draft?.invitations ?? [];
+  const pendingCount = invites.filter(form=>!form.receivedAt && !form.revokedAt && form.expiresAt>Date.now()).length;
+  const activeAssessmentId = draft?.id;
+  const activeRevision = draft?.revision;
+  useEffect(()=>{
+    if (!activeAssessmentId || !pendingCount || dirty || busy || tab!=='analysis') return;
+    let active = true;
+    let checking = false;
+    const timer = window.setInterval(async ()=>{
+      if (checking || document.hidden) return;
+      checking = true;
+      try {
+        const loaded = await api.admin.getAssessment(patientId,activeAssessmentId,clinicId);
+        if (active && loaded.revision!==activeRevision) {
+          setDraft(migrateReport(loaded));
+          setList(existing=>[loaded,...existing.filter(item=>item.id!==loaded.id)]);
+        }
+      } catch {
+        // A atualização manual continua disponível em caso de falha na conexão.
+      } finally {checking=false;}
+    },15000);
+    return ()=>{active=false;window.clearInterval(timer);};
+  },[activeAssessmentId,activeRevision,pendingCount,dirty,busy,tab,patientId,clinicId]);
+  const atCapacity = (draft?.applications.length ?? 0)+pendingCount>=12;
+  const ready = !!draft && !pendingCount && draft.applications.every(app=>app.informant.trim() && !app.answers.includes(null) && app.rows)
     && (!!draft.applications.length || !!draft.report.replace(/<[^>]+>/g,'').trim() || /<img |data-result-key=/.test(draft.report));
   const own = draft ? applicationResults(draft,true) : {};
   const savedExternal = Object.fromEntries(Object.entries(draft?.results ?? {}).filter(([ref])=>!ref.startsWith(draft?.id+':')));
@@ -238,12 +314,64 @@ export function AssessmentWorkspace({patientId,clinicId,initialAssessmentId,onCl
       {tab==='analysis' && <><section className="panel av-assessment-panel">
         <label className="field-label">Título da avaliação<input className="input" maxLength={160} value={draft.title} disabled={locked}
           onChange={e=>edit({...draft,title:e.target.value})}/></label>
-        {!draft.finalizedAt && <div className="av-assessment-actions">{Object.entries(instruments).map(([id,instrument])=>
-          <button className="btn btn-secondary" key={id} disabled={locked || draft.applications.length>=12}
-            onClick={()=>edit({...draft,applications:[...draft.applications,{id:crypto.randomUUID(),instrument:id as Instrument,
-              date:new Date().toLocaleDateString('sv-SE'),informant:id==='dass21'?'Paciente':'',normSex:'',
-              answers:Array(instrument.size).fill(null),table:false,chart:false}]})}>Adicionar {instrument.label}</button>)}</div>}
+        {!draft.finalizedAt && <>
+          <h2>Adicionar instrumento</h2>
+          <div className="av-assessment-fields">
+            <label className="field-label">Instrumento
+              <select className="input" disabled={locked} value={group} onChange={event=>{
+                const next = event.target.value as InstrumentGroup|'';
+                setGroup(next);
+                setVersion(next && instrumentGroups[next].versions.length===1 ? instrumentGroups[next].versions[0][0] : '');
+              }}>
+                <option value="">Selecione o instrumento</option>
+                {Object.entries(instrumentGroups).map(([id,item])=><option key={id} value={id}>{item.label}</option>)}
+              </select>
+            </label>
+            {group && <label className="field-label">Versão
+              <select className="input" disabled={locked} value={version} onChange={event=>setVersion(event.target.value as Instrument|'')}>
+                <option value="">Selecione a versão</option>
+                {instrumentGroups[group].versions.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>}
+          </div>
+          <div className="av-assessment-actions">
+            <button className="btn btn-secondary" disabled={locked || !version || atCapacity} onClick={()=>{
+              if (!version) return;
+              edit({...draft,applications:[...draft.applications,{id:crypto.randomUUID(),instrument:version,
+                date:new Date().toLocaleDateString('sv-SE'),informant:version==='dass21'?'Paciente':'',normSex:'',
+                answers:Array(instruments[version].size).fill(null),table:false,chart:false}]});
+            }}>Preencher manualmente</button>
+            <button className="btn btn-primary" disabled={locked || !version || atCapacity} onClick={()=>void createForm()}>Gerar link online</button>
+          </div>
+        </>}
       </section>
+      {invites.length>0 && <section className="panel av-assessment-panel av-form-invites">
+        <header className="av-assessment-actions"><h2>Formulários online</h2>
+          <button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>void refreshForms()}>Atualizar respostas</button>
+        </header>
+        {invites.map(form=>{
+          const state = form.receivedAt ? 'Recebido' : form.revokedAt ? 'Cancelado' : form.expiresAt<=Date.now() ? 'Expirado' : 'Aguardando resposta';
+          const url = share[form.id] ?? '';
+          const message = 'Preencha o formulário de avaliação enviado pelo seu profissional: '+url;
+          return <article className="av-form-invite" key={form.id}>
+            <div className="av-assessment-actions"><strong>{instruments[form.instrument].label}</strong><span>{state}</span>
+              {state==='Aguardando resposta' && !draft.finalizedAt && <button className="btn btn-secondary btn-sm" disabled={busy}
+                onClick={()=>void revokeForm(form.id)}>Cancelar link</button>}
+            </div>
+            {state==='Aguardando resposta' && <>
+              <p className="page-sub">Expira em {new Date(form.expiresAt).toLocaleDateString('pt-BR')}. O respondente confirma a data de nascimento para abrir.</p>
+              {url && <>
+                <label className="field-label">Link do formulário<input className="input" readOnly value={url} onFocus={event=>event.target.select()}/></label>
+                <div className="av-assessment-actions">
+                  <button className="btn btn-secondary btn-sm" onClick={()=>void copyForm(url)}>Copiar link</button>
+                  <a className="btn btn-secondary btn-sm" href={'mailto:?subject='+encodeURIComponent('Formulário de avaliação')+'&body='+encodeURIComponent(message)}>Compartilhar por e-mail</a>
+                  <a className="btn btn-secondary btn-sm" target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(message)}>Compartilhar no WhatsApp</a>
+                </div>
+              </>}
+            </>}
+          </article>;
+        })}
+      </section>}
       {draft.applications.map(app=><ApplicationForm key={app.id} application={app} locked={locked}
         onRemove={()=>edit({...draft,applications:draft.applications.filter(item=>item.id!==app.id)})}
         onChange={next=>edit({...draft,applications:draft.applications.map(item=>item.id===next.id?next:item)})}/>)}

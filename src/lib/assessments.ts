@@ -3,6 +3,7 @@ export type ScoreRow = {label:string; score:number|null; max:number; classificat
 export type Application = {
   id:string; instrument:Instrument; date:string; informant:string; normSex:string;
   answers:(number|null)[]; age?:number|null; rows?:ScoreRow[]; rule?:string;
+  online?:{receivedAt:string; context:string[]; answers:number[]; informant:string};
   table:boolean; chart:boolean;
 };
 export type AssessmentSummary = {id:string; title:string; revision:number; finalizedAt:string|null; deletedAt?:string|null; updatedAt:string};
@@ -21,7 +22,8 @@ export const defaultReportAppearance:ReportAppearance = {
   top:18,bottom:18,left:17,right:17,
 };
 export type ReportSigner = {name:string; registry:string};
-export type Assessment = AssessmentSummary & { applications:Application[]; report:string; appearance?:ReportAppearance; signer?:ReportSigner|null; results?:Record<string,ReportResult> };
+export type AssessmentInvite = {id:string; instrument:Instrument; expiresAt:number; receivedAt:string|null; revokedAt:string|null};
+export type Assessment = AssessmentSummary & { applications:Application[]; invitations?:AssessmentInvite[]; report:string; appearance?:ReportAppearance; signer?:ReportSigner|null; results?:Record<string,ReportResult> };
 export const instruments = {
   scaredParent:{label:'SCARED · Pais / cuidadores',size:41},
   dass21:{label:'DASS-21',size:21},
